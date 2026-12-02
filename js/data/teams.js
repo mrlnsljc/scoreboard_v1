@@ -104,7 +104,8 @@ const SPARSE_HARVEST = 12;
 
 async function fetchLeagueTeamsForSearch(league) {
   const teams = await harvestLeagueTeams(league).catch(() => []);
-  if (league.intl || teams.length >= SPARSE_HARVEST) return teams;
+  // (TheSportsDB leagues like the HNL aren't on ESPN, so there's no core roster to top up from.)
+  if (league.intl || league.source === 'tsdb' || teams.length >= SPARSE_HARVEST) return teams;
 
   // top up an off-season / playoff-only league with its full roster (cached 7d)
   const core = await coreLeagueTeams(league).catch(() => []);
@@ -115,7 +116,7 @@ async function fetchLeagueTeamsForSearch(league) {
 
 // The built index is persisted (under the response-cache prefix so the "Clear
 // cached data" button sweeps it). It's reused for a day so the startup pre-warm
-// doesn't re-harvest every launch (getJSON always hits the network otherwise).
+// doesn't re-harvest every launch.
 const INDEX_KEY = 'sb:cache:teamindex';
 const INDEX_TTL = 24 * 60 * 60 * 1000;
 

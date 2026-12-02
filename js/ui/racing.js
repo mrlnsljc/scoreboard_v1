@@ -7,13 +7,9 @@ import { el } from '../util/dom.js';
 import { skeletonView } from './skeleton.js';
 import { errorState, emptyState } from './render.js';
 import { formatLocalDay, formatLocalTime } from '../util/dates.js';
+import { photoImg } from './logo.js';
 
-function flagImg(href) {
-  if (!href) return null;
-  const i = el('img', { class: 'rc-flag', src: href, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' });
-  i.addEventListener('error', () => i.remove());
-  return i;
-}
+const flagImg = (href) => (href ? photoImg(href, { cls: 'rc-flag', fallback: 'none' }) : null);
 
 function raceCard(label, race) {
   if (!race) return null;

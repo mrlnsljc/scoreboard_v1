@@ -12,6 +12,7 @@
 // =============================================================================
 
 import { store } from './store.js';
+import { getLeague, RETIRED_LEAGUES } from '../config.js';
 
 const LEAGUES_KEY = 'followedLeagues';
 const TEAMS_KEY = 'favoriteTeams';
@@ -20,24 +21,35 @@ const TEAMS_KEY = 'favoriteTeams';
 let followedLeagues = new Set();          // Set<leagueId>
 let favoriteTeams = new Map();            // Map<favKey, teamMeta>
 
-const listeners = new Set();
-export function onFavoritesChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
-function emit() { listeners.forEach((fn) => fn()); }
-
 // Stable favorite key for a team.
 export function teamFavKey(sport, teamId) { return `${sport}:${teamId}`; }
 
 export async function loadFavorites() {
   const leagues = await store.get(LEAGUES_KEY, []);
   const teams = await store.get(TEAMS_KEY, []); // array of teamMeta
-  followedLeagues = new Set(leagues);
-  favoriteTeams = new Map(teams.map((t) => [t.favKey, t]));
+
+  // Migrate anything saved under a league the app no longer has (e.g. the World
+  // Cup after 2026): follows move to its replacement (or are dropped), and team
+  // favorites are re-pointed so My Teams / the ticker keep working.
+  let changed = false;
+  followedLeagues = new Set();
+  for (const id of leagues) {
+    const to = getLeague(id) ? id : RETIRED_LEAGUES[id];
+    if (to !== id) changed = true;
+    if (to) followedLeagues.add(to);
+  }
+  favoriteTeams = new Map(teams.map((t) => {
+    const to = RETIRED_LEAGUES[t.leagueId];
+    if (getLeague(t.leagueId) || !to) return [t.favKey, t];
+    changed = true;
+    return [t.favKey, { ...t, leagueId: to }];
+  }));
+  if (changed) await persist();
 }
 
 async function persist() {
   await store.set(LEAGUES_KEY, [...followedLeagues]);
   await store.set(TEAMS_KEY, [...favoriteTeams.values()]);
-  emit();
 }
 
 // ---- Leagues ---------------------------------------------------------------

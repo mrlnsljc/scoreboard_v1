@@ -6,23 +6,8 @@
 import { el } from '../util/dom.js';
 import { formatLocalTime } from '../util/dates.js';
 import { isTeamFavorite } from '../store/favorites.js';
-
-// ---- team logo / monogram fallback -----------------------------------------
-function monogram(side) {
-  const text = (side.abbr || side.displayName || '?').slice(0, 3).toUpperCase();
-  const bg = side.color || '#3a4250';
-  return el('div', { class: 'logo mono', style: { background: bg }, aria: { hidden: 'true' } }, [text]);
-}
-
-function teamLogo(side) {
-  if (!side.logo) return monogram(side);
-  const img = el('img', {
-    class: 'logo', src: side.logo, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer',
-  });
-  // If the CDN url 404s, swap in a monogram so we never show a broken image.
-  img.addEventListener('error', () => img.replaceWith(monogram(side)));
-  return img;
-}
+import { isTickable, tickingClock } from './clock.js';
+import { logoImg } from './logo.js';
 
 // ---- favorite star ----------------------------------------------------------
 function favStar(side, onToggleTeam) {
@@ -41,7 +26,7 @@ function statusBadge(game) {
   if (game.isLive) {
     return el('span', { class: 'badge live' }, [
       el('span', { class: 'live-dot' }),
-      game.statusDetail || 'LIVE',
+      isTickable(game) ? tickingClock(game) : (game.statusDetail || 'LIVE'),
     ]);
   }
   if (game.isFinal) {
@@ -59,7 +44,7 @@ function teamRow(side, game, onToggleTeam) {
   const cls = 'team-row' + (isWinner ? ' winner' : '') + (game.isFinal && !side.winner && !game.isDraw ? ' loser' : '');
 
   return el('div', { class: cls }, [
-    teamLogo(side),
+    logoImg(side, { cls: 'logo' }),
     el('div', { class: 'team-meta' }, [
       el('span', { class: 'team-name' }, [side.displayName || 'TBD']),
       side.record ? el('span', { class: 'team-record' }, [side.record]) : null,
@@ -70,21 +55,42 @@ function teamRow(side, game, onToggleTeam) {
 }
 
 // ---- game card --------------------------------------------------------------
+// ---- team-color stripe ------------------------------------------------------
+// Relative luminance (0 black → 1 white) of a #rrggbb color.
+function luminance(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+  if (!m) return 0.5;
+  const [r, g, b] = [0, 2, 4].map((i) => {
+    const c = parseInt(m[1].slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+// The team's color, or its alternate when the main one would vanish against the
+// current theme (near-black on dark — Bruins, Capitals — or near-white on light).
+function stripeColor(side) {
+  const dark = document.documentElement.dataset.theme !== 'light';
+  const options = [side.color, side.altColor].filter(Boolean);
+  return options.find((c) => (dark ? luminance(c) > 0.05 : luminance(c) < 0.85)) || options[0] || '';
+}
+
+// ---- game card --------------------------------------------------------------
 export function gameCard(game, { onToggleTeam, onOpenGame, showLeague = false, pinned = false } = {}) {
   const followed = pinned; // pinned cards are favorite-involving -> highlight
-  // Team-color accent: tint with a favorited side's color, else the home side's.
-  const accentSide = isTeamFavorite(game.home.favKey) ? game.home
-    : isTeamFavorite(game.away.favKey) ? game.away : game.home;
-  const accent = accentSide.color || accentSide.altColor || '';
+  // Left stripe split between the two teams' colors (away on top, home below —
+  // matching the rows). Decoration only: "live" is the red border + LIVE badge.
+  const awayColor = stripeColor(game.away);
+  const homeColor = stripeColor(game.home);
   // TheSportsDB-powered leagues (HNL) have no ESPN game page, so those cards
   // aren't clickable.
   const openable = onOpenGame && game.source !== 'tsdb';
   const card = el('div', {
-    class: 'card game-card' + (game.isLive ? ' is-live' : '') + (followed ? ' pinned' : '') + (openable ? ' clickable' : '') + (accent ? ' accented' : ''),
+    class: 'card game-card' + (game.isLive ? ' is-live' : '') + (followed ? ' pinned' : '') + (openable ? ' clickable' : ''),
     dataset: { gameId: game.id, leagueId: game.leagueId },
-    style: accent ? { '--team-accent': accent } : null,
+    style: { '--away-color': awayColor || null, '--home-color': homeColor || null },
     onclick: openable ? () => onOpenGame(game) : undefined,
   }, [
+    (awayColor || homeColor) ? el('span', { class: 'team-stripe', aria: { hidden: 'true' } }) : null,
     el('div', { class: 'card-top' }, [
       showLeague ? el('span', { class: 'league-tag' }, [game.league.short]) : null,
       game.note ? el('span', { class: 'note-tag', title: game.note }, [game.note]) : null,
@@ -132,6 +138,11 @@ export function section(title, cards, { sub = '', accent = false } = {}) {
   const grid = el('div', { class: 'card-grid' });
   cards.forEach((c) => grid.appendChild(c));
   return el('section', { class: 'sec' }, [head, grid]);
+}
+
+// ---- "‹ Back" bar for the team / player / game drill-down pages --------------
+export function backBar(label, onBack) {
+  return el('button', { class: 'back-bar', onclick: onBack }, ['‹ ', label]);
 }
 
 // ---- generic empty / error / banner blocks ----------------------------------

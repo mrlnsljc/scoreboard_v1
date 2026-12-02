@@ -8,12 +8,9 @@ import { el } from '../util/dom.js';
 import { skeletonView } from './skeleton.js';
 import { emptyState, errorState } from './render.js';
 import { formatLocalDay } from '../util/dates.js';
+import { logoImg } from './logo.js';
 
-function logoEl(side) {
-  return side.logo
-    ? (() => { const i = el('img', { class: 'bk-logo', src: side.logo, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }); i.addEventListener('error', () => i.replaceWith(el('span', { class: 'bk-logo mono' }, [(side.abbr || side.displayName || '?').slice(0, 1)]))); return i; })()
-    : el('span', { class: 'bk-logo mono' }, [(side.abbr || side.displayName || '?').slice(0, 1)]);
-}
+const logoEl = (side) => logoImg(side, { cls: 'bk-logo', letters: 1, tag: 'span' });
 
 // One row inside a matchup: logo, name, and a right-hand value (game score or series wins).
 function row(side, value, isWinner, isLoser) {
@@ -52,8 +49,11 @@ function matchup(m, onSelectGame) {
 
 function seasonBar(seasons, season, onSelectSeason) {
   if (!seasons || !seasons.length || !onSelectSeason) return null;
+  // seasons: [{ year, label }] (plain numbers still accepted)
   const sel = el('select', { class: 'region-select season-select', aria: { label: 'Season' } },
-    seasons.map((y) => el('option', { value: String(y) }, [String(y)])));
+    seasons.map((s) => (typeof s === 'object'
+      ? el('option', { value: String(s.year) }, [s.label])
+      : el('option', { value: String(s) }, [String(s)]))));
   sel.value = String(season);
   sel.addEventListener('change', () => onSelectSeason(Number(sel.value)));
   return el('div', { class: 'bk-seasonbar' }, [el('span', { class: 'small muted' }, ['Season']), sel]);

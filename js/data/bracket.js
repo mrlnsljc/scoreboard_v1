@@ -10,16 +10,14 @@
 //    rounds by start-date gaps (rounds are separated in time).
 //
 // A `season` (year) lets you view completed seasons' brackets. Per-sport playoff
-// date windows are used because ESPN's seasontype filter is unreliable and full
-// season ranges get truncated by the result limit.
+// date windows are fetched month-by-month via fetchScoreboardEvents (ESPN no
+// longer accepts date ranges) and cached, so revisiting a bracket is instant.
+// The default season comes from ESPN's own current-season pointer (season.js).
 // =============================================================================
 
-import { getJSON } from './http.js';
-import { normalizeEvent } from './espn.js';
-import { getRegion } from '../config.js';
-import { getSettings } from '../store/settings.js';
+import { normalizeEvent, fetchScoreboardEvents } from './espn.js';
+import { getCurrentSeason, PHASE } from './season.js';
 
-const SITE = 'https://site.api.espn.com/apis/site/v2/sports';
 const KNOCKOUT_SLUG = /round-of|final|quarter|semi|knockout|round-16|round-32|place/i;
 const NOT_BRACKET = /group|regular|preseason|friendl|qualif/i;
 
@@ -38,11 +36,32 @@ function postseasonRanges(sport, year) {
     case 'hockey':   return [`${year}0401-${year}0720`];          // playoffs Apr–mid-Jul
     case 'baseball': return [`${year}0928-${year}1120`];          // Oct–mid-Nov
     case 'football': return [`${year + 1}0101-${year + 1}0220`];  // NFL playoffs are the NEXT Jan/Feb
-    default:         return [`${year}0101-${year}1231`];          // soccer tournaments fall within the year
+    default:         return [`${year}0201-${year}0731`];          // European knockouts: Feb (UCL playoffs) → Jul (Euros)
   }
 }
 
-// A sensible default season: the most recently COMPLETED postseason for the sport.
+// Default season to show: the live postseason if one is on, otherwise the most
+// recently completed one — read from ESPN's current-season pointer, so it rolls
+// over by itself. Soccer windows are calendar years, so they use the year.
+export async function resolveBracketSeason(league) {
+  if (league.sport === 'soccer') return new Date().getFullYear();
+  try {
+    const s = await getCurrentSeason(league);
+    return (s.phase === PHASE.POST || s.phase === PHASE.OFF) ? s.year : s.year - 1;
+  } catch {
+    return defaultBracketSeason(league.sport);
+  }
+}
+
+// How a bracket "season" reads to fans. A bracket year is the year its playoffs
+// END: NBA/NHL 2026 = the 2025-26 playoffs, and a club-soccer window (Feb–Jul
+// 2026) holds the 2025-26 knockouts. NFL/MLB/international keep the plain year.
+export function bracketSeasonLabel(league, year) {
+  const endYearSeason = league.sport === 'basketball' || league.sport === 'hockey' || (league.sport === 'soccer' && !league.intl);
+  return endYearSeason ? `${year - 1}-${String(year).slice(2)}` : String(year);
+}
+
+// Calendar-based fallback (only used if ESPN's season pointer can't be reached).
 export function defaultBracketSeason(sport) {
   const now = new Date();
   const y = now.getFullYear();
@@ -130,19 +149,17 @@ function buildSeriesRounds(games) {
 export async function fetchBracket(league, year) {
   // Non-ESPN leagues (Croatian HNL) have no bracket feed.
   if (league.source === 'tsdb') return { league, season: year || defaultBracketSeason(league.sport), rounds: [], empty: true };
-  const { region, lang } = getRegion(getSettings().regionCode);
-  const yr = year || defaultBracketSeason(league.sport);
-  const ranges = postseasonRanges(league.sport, yr);
+  const yr = year || await resolveBracketSeason(league);
 
   const events = [];
   let stale = false;
-  for (const range of ranges) {
-    const url = `${SITE}/${league.sport}/${league.league}/scoreboard?dates=${range}&limit=300&region=${region}&lang=${lang}`;
-    try {
-      const res = await getJSON(url, { cacheKey: `bracket:${league.id}:${yr}:${range}`, ttlMs: 30 * 60 * 1000 }); // eslint-disable-line no-await-in-loop
-      events.push(...(res.data?.events || []));
-      stale = stale || res.stale;
-    } catch { /* skip this range */ }
+  const results = await Promise.allSettled(
+    postseasonRanges(league.sport, yr).map((range) => fetchScoreboardEvents(league, range, { ttlMs: 30 * 60 * 1000 })),
+  );
+  for (const r of results) {
+    if (r.status !== 'fulfilled') continue; // skip a window that failed
+    events.push(...r.value.events);
+    stale = stale || r.value.stale;
   }
 
   const games = [];

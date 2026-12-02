@@ -7,6 +7,7 @@ import { el } from '../util/dom.js';
 import { formatLocalDay } from '../util/dates.js';
 import { skeletonView } from './skeleton.js';
 import { emptyState, errorState } from './render.js';
+import { photoImg } from './logo.js';
 
 function statusPill(major) {
   if (major.status === 'live') return el('span', { class: 'gchip-status live' }, [el('span', { class: 'live-dot' }), 'LIVE']);
@@ -25,10 +26,7 @@ function majorChips(majors, selectedLabel, onSelect) {
 }
 
 function flag(p) {
-  if (!p.flagHref) return null;
-  const img = el('img', { class: 'flag', src: p.flagHref, alt: p.flagAlt || '', loading: 'lazy', referrerpolicy: 'no-referrer' });
-  img.addEventListener('error', () => img.remove());
-  return img;
+  return p.flagHref ? photoImg(p.flagHref, { cls: 'flag', fallback: 'none' }) : null;
 }
 
 function leaderboardTable(lb, limit) {

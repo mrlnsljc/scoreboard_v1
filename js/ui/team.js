@@ -4,23 +4,12 @@
 // =============================================================================
 
 import { el } from '../util/dom.js';
-import { formatLocalDay, formatLocalTime } from '../util/dates.js';
+import { formatLocalDay, formatLocalTime, startOfMonth, endOfMonth } from '../util/dates.js';
 import { skeletonView } from './skeleton.js';
-import { emptyState, errorState, formPills } from './render.js';
+import { emptyState, errorState, formPills, backBar } from './render.js';
+import { logoImg, photoImg } from './logo.js';
 import { downloadTeamICS } from '../util/ics.js';
 import { buildCalendarView } from './calendar.js';
-import { startOfMonth, endOfMonth } from '../util/dates.js';
-
-function backBar(label, onBack) {
-  return el('button', { class: 'back-bar', onclick: onBack }, ['‹ ', label]);
-}
-
-function teamLogo(team, cls = 'detail-logo') {
-  if (!team.logo) return el('div', { class: `${cls} mono`, style: { background: team.color || '#3a4250' } }, [(team.abbr || team.name).slice(0, 3)]);
-  const img = el('img', { class: cls, src: team.logo, alt: '', referrerpolicy: 'no-referrer' });
-  img.addEventListener('error', () => img.replaceWith(el('div', { class: `${cls} mono` }, [(team.abbr || team.name).slice(0, 3)])));
-  return img;
-}
 
 // one schedule row from this team's perspective
 function scheduleRow(game, teamId) {
@@ -42,7 +31,7 @@ function scheduleRow(game, teamId) {
     el('td', { class: 'c-date' }, [Number.isFinite(game.startMs) ? formatLocalDay(new Date(game.startMs)) : '—']),
     el('td', { class: 'c-match' }, [
       el('span', { class: 'muted' }, [home ? 'vs ' : '@ ']),
-      opp.logo ? (() => { const i = el('img', { class: 'logo sm', src: opp.logo, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }); i.addEventListener('error', () => i.remove()); return i; })() : null,
+      opp.logo ? logoImg(opp, { cls: 'logo sm', fallback: 'none' }) : null,
       el('span', { class: 'opp-name' }, [opp.displayName]),
     ]),
     el('td', { class: 'c-result ' + cls }, [result]),
@@ -59,7 +48,7 @@ function advancedPanel(adv) {
       : null;
   }
   return el('div', { class: 'adv-wrap' }, [
-    el('h3', { class: 'detail-section' }, ['Advanced stats']),
+    el('h3', { class: 'detail-section' }, [adv.seasonLabel ? `Advanced stats · ${adv.seasonLabel}` : 'Advanced stats']),
     el('div', { class: 'adv-grid' }, adv.stats.map((s) => el('div', { class: 'adv-cell', title: s.desc || s.label }, [
       el('span', { class: 'adv-label' }, [s.label]),
       el('span', { class: 'adv-val' }, [s.value]),
@@ -70,11 +59,8 @@ function advancedPanel(adv) {
 }
 
 function rosterCard(p, onSelectPlayer) {
-  const head = p.headshot
-    ? (() => { const i = el('img', { class: 'rost-head', src: p.headshot, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }); i.addEventListener('error', () => i.replaceWith(el('div', { class: 'rost-head mono' }, [p.name.slice(0, 1)]))); return i; })()
-    : el('div', { class: 'rost-head mono' }, [p.name.slice(0, 1)]);
   return el('button', { class: 'rost-card', onclick: () => onSelectPlayer(p.id) }, [
-    head,
+    photoImg(p.headshot, { cls: 'rost-head', text: p.name.slice(0, 1) }),
     el('div', { class: 'rost-meta' }, [
       el('span', { class: 'rost-name' }, [p.name, p.injured ? el('span', { class: 'inj', title: 'Injured' }, [' ✚']) : null]),
       el('span', { class: 'rost-sub muted small' }, [[p.jersey ? `#${p.jersey}` : '', p.pos].filter(Boolean).join(' · ')]),
@@ -91,7 +77,7 @@ export function buildTeamView({ result, loading, error, schedView = 'table', cal
 
   const t = result.team;
   wrap.appendChild(el('div', { class: 'detail-head' + (t.color ? ' accented' : ''), style: t.color ? { '--team-accent': t.color } : null }, [
-    teamLogo(t),
+    logoImg(t, { cls: 'detail-logo', lazy: false }),
     el('div', { class: 'detail-head-meta' }, [
       el('h2', {}, [t.name]),
       el('div', { class: 'detail-sub' }, [

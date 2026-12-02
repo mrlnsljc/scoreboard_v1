@@ -22,11 +22,11 @@ function pickLogo(t) {
 }
 function num(v) { return v && typeof v === 'object' ? (v.displayValue ?? v.value) : v; }
 
-export async function fetchGameSummary(league, gameId) {
+export async function fetchGameSummary(league, gameId, { force = false } = {}) {
   const { lang } = getRegion(getSettings().regionCode);
   // region=us for broadcasts (ESPN only has US listings); lang follows the user.
   const url = `${SITE}/${league.sport}/${league.league}/summary?event=${gameId}&region=us&lang=${lang}`;
-  const res = await getJSON(url, { cacheKey: `summary:${league.id}:${gameId}:${lang}`, ttlMs: 30 * 1000 });
+  const res = await getJSON(url, { cacheKey: `summary:${league.id}:${gameId}:${lang}`, ttlMs: 20 * 1000, force });
   const d = res.data || {};
 
   const hc = d.header?.competitions?.[0] || {};
@@ -100,6 +100,9 @@ export async function fetchGameSummary(league, gameId) {
     league, gameId, home, away,
     status: type.shortDetail || type.detail || '',
     state: type.state || 'pre', isLive: type.state === 'in', isFinal: type.state === 'post',
+    // for the ticking soccer clock (see ui/clock.js)
+    sport: league.sport, statusName: type.name || '', displayClock: hc.status?.displayClock || '',
+    clockSec: Number.isFinite(hc.status?.clock) ? hc.status.clock : null, clockAt: res.fetchedAt,
     leaders, teamStats, playerBox, winProb,
     venue: hc.venue?.fullName || '',
     fetchedAt: res.fetchedAt, stale: res.stale, error: res.error,

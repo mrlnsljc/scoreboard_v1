@@ -22,14 +22,17 @@ function pickLogo(team) {
   return '';
 }
 
-export async function fetchTeamDetail(league, teamId) {
+// `force` refetches the schedule (where live scores come from); the overview and
+// roster change slowly enough to stay cached.
+export async function fetchTeamDetail(league, teamId, { force = false } = {}) {
   const { region, lang } = getRegion(getSettings().regionCode);
   const q = `region=${region}&lang=${lang}`;
   const base = `${SITE}/${league.sport}/${league.league}/teams/${teamId}`;
   const [ov, ros, sch] = await Promise.allSettled([
     getJSON(`${base}?${q}`, { cacheKey: `team:${league.id}:${teamId}:${region}`, ttlMs: 60 * 60 * 1000 }),
     getJSON(`${base}/roster?${q}`, { cacheKey: `roster:${league.id}:${teamId}`, ttlMs: 24 * 3600 * 1000 }),
-    getJSON(`${base}/schedule?${q}`, { cacheKey: `schedule:${league.id}:${teamId}`, ttlMs: 30 * 60 * 1000 }),
+    // short TTL: My Teams shows live scores from this feed
+    getJSON(`${base}/schedule?${q}`, { cacheKey: `schedule:${league.id}:${teamId}`, ttlMs: 2 * 60 * 1000, force }),
   ]);
 
   // ---- overview ----

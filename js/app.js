@@ -21,9 +21,12 @@ import { leaguePicker } from './ui/leaguePicker.js';
 import { buildGolfArchive } from './ui/golf.js';
 import { fetchRacing } from './data/racing.js';
 import { buildRacingView } from './ui/racing.js';
-import { fetchBracket, defaultBracketSeason } from './data/bracket.js';
+import { fetchBracket, defaultBracketSeason, resolveBracketSeason, bracketSeasonLabel } from './data/bracket.js';
 import { buildBracketView } from './ui/bracket.js';
 import { buildCalendarView } from './ui/calendar.js';
+import { logoImg } from './ui/logo.js';
+import { startClockLoop } from './ui/clock.js';
+import { fetchOffSeason } from './data/activity.js';
 import { buildTeamView } from './ui/team.js';
 // (golf is now part of the Standings page; the old standalone Golf tab was removed)
 import { buildPlayerView } from './ui/player.js';
@@ -37,7 +40,7 @@ import {
 import {
   loadFavorites, followedLeagueIds, isLeagueFollowed, toggleLeague,
   favoriteTeamList, isTeamFavorite, toggleTeam, setTeamFavorite,
-  hasAnyFavorites, onFavoritesChange,
+  hasAnyFavorites,
 } from './store/favorites.js';
 import { el, $, mount } from './util/dom.js';
 import { timeAgo, yyyymmdd, yyyymmddRange, addDays, isSameLocalDay, relativeDayLabel, formatLocalDay, localDayKey, parseLocalDate, startOfMonth, endOfMonth, addMonths } from './util/dates.js';
@@ -66,6 +69,7 @@ const state = {
   detailStack: [],
   gameTimer: null, // live refresh for an open in-progress game page
   ticker: { picks: [], timer: null }, // header live ticker for favorite teams
+  offSeason: new Set(), // league ids with no games in the next 30 days (picker/Settings tags)
   user: null, // signed-in Firebase user (null = signed out / not configured)
 };
 
@@ -91,22 +95,21 @@ function keepGame(g) {
 }
 
 // ---- fetching ---------------------------------------------------------------
-async function fetchTodayLeague(league) {
+// `force` skips the response cache (live polling, the ⟳ button).
+function fetchTodayLeague(league, { force = false } = {}) {
   // "Today" view is really a single-day view driven by state.viewDate, so past
   // days (finished games) and other days can be browsed with the date stepper.
-  const r = await fetchScoreboard(league, yyyymmdd(state.viewDate));
-  return r;
+  return fetchScoreboard(league, yyyymmdd(state.viewDate), { force });
 }
 
-async function fetchUpcomingLeague(league) {
+function fetchUpcomingLeague(league, { force = false } = {}) {
   const start = new Date();
   const end = addDays(start, APP_CONFIG.upcomingDays);
-  const r = await fetchScoreboard(league, yyyymmddRange(start, end));
-  return r;
+  return fetchScoreboard(league, yyyymmddRange(start, end), { force });
 }
 
-// Load an entire view (parallel across leagues). `force` bypasses skeleton skip.
-async function loadView(view, { showSkeleton = true } = {}) {
+// Load an entire view (parallel across leagues).
+async function loadView(view, { showSkeleton = true, force = false } = {}) {
   const leagues = fetchLeagueSet();
   const map = view === 'today' ? state.today : state.upcoming;
 
@@ -116,7 +119,7 @@ async function loadView(view, { showSkeleton = true } = {}) {
   }
 
   const fetcher = view === 'today' ? fetchTodayLeague : fetchUpcomingLeague;
-  const results = await Promise.allSettled(leagues.map((lg) => fetcher(lg)));
+  const results = await Promise.allSettled(leagues.map((lg) => fetcher(lg, { force })));
 
   // rebuild the map fresh so unfollowed leagues drop out
   const next = new Map();
@@ -183,7 +186,7 @@ function scheduleLiveRefresh() {
 
   state.refreshTimer = setTimeout(async () => {
     const leagues = liveLeagueIds.map(getLeague).filter(Boolean);
-    const results = await Promise.allSettled(leagues.map(fetchTodayLeague));
+    const results = await Promise.allSettled(leagues.map((lg) => fetchTodayLeague(lg, { force: true })));
     results.forEach((res, i) => {
       if (res.status === 'fulfilled') {
         const lg = leagues[i];
@@ -215,15 +218,22 @@ function pickTickerGame(games) {
   return finals[finals.length - 1] || null;
 }
 
-async function loadTicker() {
+// `live`: a 10-second re-poll while a favorite is playing — the week comes from
+// the cache and only today's (small) scoreboard is fetched fresh.
+async function loadTicker({ live = false } = {}) {
   const favs = favoriteTeamList();
   if (!favs.length) { state.ticker.picks = []; clearTimeout(state.ticker.timer); renderTicker(); return; }
   const leagues = [...new Set(favs.map((f) => f.leagueId))].map(getLeague).filter(Boolean);
-  const start = new Date();
-  const end = addDays(start, 7);
-  const results = await Promise.allSettled(leagues.map((lg) => fetchScoreboard(lg, yyyymmddRange(start, end))));
+  const week = yyyymmddRange(new Date(), addDays(new Date(), 7));
+  const today = yyyymmdd(new Date());
+  const results = await Promise.allSettled(leagues.map(async (lg) => {
+    const [wk, td] = await Promise.all([fetchScoreboard(lg, week), fetchScoreboard(lg, today, { force: live })]);
+    const byId = new Map(wk.games.map((g) => [g.id, g]));
+    td.games.forEach((g) => byId.set(g.id, g)); // today's fresh copy wins
+    return [...byId.values()];
+  }));
   const games = [];
-  results.forEach((r) => { if (r.status === 'fulfilled') games.push(...r.value.games); });
+  results.forEach((r) => { if (r.status === 'fulfilled') games.push(...r.value); });
   const picks = [];
   for (const f of favs) {
     const mine = games.filter((g) => g.home.favKey === f.favKey || g.away.favKey === f.favKey);
@@ -242,7 +252,7 @@ function scheduleTickerRefresh() {
   clearTimeout(state.ticker.timer);
   state.ticker.timer = null;
   if (!state.ticker.picks.some((p) => p.game.isLive)) return; // only poll while live
-  state.ticker.timer = setTimeout(loadTicker, APP_CONFIG.liveRefreshMs);
+  state.ticker.timer = setTimeout(() => loadTicker({ live: true }), APP_CONFIG.liveRefreshMs);
 }
 
 function tickerChip({ fav, game }) {
@@ -254,9 +264,7 @@ function tickerChip({ fav, game }) {
   else if (game.isFinal) score = `${game.isDraw ? 'D' : me.winner ? 'W' : 'L'} ${me.score}-${opp.score}`;
   else score = Number.isFinite(game.startMs) ? formatLocalTime(new Date(game.startMs)) : '';
 
-  const logo = (me.logo || fav.logo)
-    ? (() => { const i = el('img', { class: 'tk-logo', src: me.logo || fav.logo, alt: '', referrerpolicy: 'no-referrer' }); i.addEventListener('error', () => i.remove()); return i; })()
-    : null;
+  const logo = logoImg({ logo: me.logo || fav.logo }, { cls: 'tk-logo', fallback: 'none' });
   return el('button', {
     class: 'ticker-chip' + (game.isLive ? ' live' : '') + (game.isFinal ? ' final' : ''),
     title: `${me.displayName} ${meHome ? 'vs' : '@'} ${opp.displayName}`,
@@ -413,12 +421,14 @@ async function loadBracket() {
   const league = getLeague(st.selectedId);
   if (!league) return; // golf/f1 have no bracket
   const b = state.bracket;
-  if (b.season == null) b.season = defaultBracketSeason(league.sport);
-  if (b.result && b.leagueId === league.id && b.loadedSeason === b.season && !b.error) return; // cached for this league+season
+  if (b.season != null && b.result && b.leagueId === league.id && b.loadedSeason === b.season && !b.error) return; // cached for this league+season
   b.loading = true; b.error = null; b.leagueId = league.id;
   const onBracket = () => getSettings().view === 'standings' && state.standings.mode === 'bracket';
   if (onBracket()) render();
-  try { b.result = await fetchBracket(league, b.season); b.loadedSeason = b.season; b.season = b.result.season; }
+  try {
+    if (b.season == null) b.season = await resolveBracketSeason(league); // ESPN-driven default
+    b.result = await fetchBracket(league, b.season); b.loadedSeason = b.season; b.season = b.result.season;
+  }
   catch (e) { b.error = e; b.result = null; }
   b.loading = false;
   if (onBracket()) render();
@@ -431,9 +441,10 @@ function selectBracketSeason(year) {
 }
 
 // Recent seasons offered in the bracket's season picker (current year back 8).
-function bracketSeasonOptions() {
+function bracketSeasonOptions(league) {
   const y = new Date().getFullYear();
-  return Array.from({ length: 9 }, (_, i) => y - i);
+  return Array.from({ length: 9 }, (_, i) => y - i)
+    .map((yr) => ({ year: yr, label: league ? bracketSeasonLabel(league, yr) : String(yr) }));
 }
 
 function sortStandings(i) {
@@ -573,7 +584,7 @@ function openGame(game) {
     .catch((e) => { if (isCurrent('game', 'gameId', game.id)) { state.detail.error = e; state.detail.loading = false; render(); } });
 }
 
-// Refresh an open game page every ~30s while it's in progress.
+// Refresh an open game page every ~10s while it's in progress.
 function scheduleGameRefresh() {
   clearTimeout(state.gameTimer);
   state.gameTimer = null;
@@ -583,7 +594,7 @@ function scheduleGameRefresh() {
   state.gameTimer = setTimeout(async () => {
     if (!isCurrent('game', 'gameId', gid)) return;
     try {
-      const r = await fetchGameSummary(d.league, gid);
+      const r = await fetchGameSummary(d.league, gid, { force: true });
       if (isCurrent('game', 'gameId', gid)) { state.detail.result = r; render(); }
     } catch { /* keep showing what we have */ }
     scheduleGameRefresh();
@@ -807,7 +818,7 @@ function render() {
     if (st.selectedId === 'golf') {
       const leagueSelect = el('div', { class: 'standings-bar' }, [
         el('span', { class: 'small muted' }, ['League']),
-        leaguePicker({ leagues: standingsLeagues(), selectedId: 'golf', onSelect: selectStandingsLeague }),
+        leaguePicker({ leagues: standingsLeagues(), selectedId: 'golf', onSelect: selectStandingsLeague, offSeason: state.offSeason }),
       ]);
       const ga = state.golfArchive;
       const majors = MAJOR_LABELS.map((label) => {
@@ -823,7 +834,7 @@ function render() {
     if (st.selectedId === 'f1') {
       const leagueSelect = el('div', { class: 'standings-bar' }, [
         el('span', { class: 'small muted' }, ['League']),
-        leaguePicker({ leagues: standingsLeagues(), selectedId: 'f1', onSelect: selectStandingsLeague }),
+        leaguePicker({ leagues: standingsLeagues(), selectedId: 'f1', onSelect: selectStandingsLeague, offSeason: state.offSeason }),
       ]);
       mount(content, buildRacingView({
         leagueSelect, result: state.racing.result, loading: state.racing.loading, error: state.racing.error, onRetry: loadRacing,
@@ -847,9 +858,10 @@ function render() {
       seasons: st.result?.seasons,
       activeSeason: st.season ?? st.result?.season,
       leadersAllTime: st.leadersAllTime,
+      offSeason: state.offSeason,
       bracketNode: st.mode === 'bracket' ? buildBracketView({
         result: state.bracket.result, loading: state.bracket.loading, error: state.bracket.error,
-        seasons: bracketSeasonOptions(),
+        seasons: bracketSeasonOptions(getLeague(st.selectedId)),
         season: state.bracket.season ?? defaultBracketSeason(getLeague(st.selectedId)?.sport || 'basketball'),
         onSelectSeason: selectBracketSeason,
         onSelectGame: (game) => openGame(game),
@@ -946,7 +958,7 @@ function renderHeader(s) {
       }, ['🔍']),
       el('button', {
         class: 'btn ghost icon-btn', title: 'Refresh now', aria: { label: 'Refresh' },
-        onclick: () => refreshCurrentView({ showSkeleton: false }),
+        onclick: () => { refreshCurrentView({ showSkeleton: false, force: true }); loadTicker({ live: true }); },
       }, ['⟳']),
       el('button', {
         class: 'btn ghost toggle' + (s.favoritesOnly ? ' on' : ''),
@@ -1067,6 +1079,7 @@ async function toggleTheme() {
   await updateSettings({ theme });
   applyTheme(theme);
   render();
+  renderTicker(); // logos + team-color stripes are theme-aware
 }
 
 function applyTheme(theme) {
@@ -1086,15 +1099,20 @@ function openSettings() {
   for (const [group, leagues] of leaguesByGroup()) {
     leagueGroups.appendChild(el('div', { class: 'group-label' }, [group]));
     const chips = el('div', { class: 'chips' });
-    for (const lg of leagues) {
+    // in-season first; off-season (no games in the next 30 days) last + tagged
+    const ordered = leagues.slice().sort((a, b) => Number(state.offSeason.has(a.id)) - Number(state.offSeason.has(b.id)));
+    for (const lg of ordered) {
+      const off = state.offSeason.has(lg.id);
       chips.appendChild(el('button', {
-        class: 'chip' + (isLeagueFollowed(lg.id) ? ' on' : ''),
+        class: 'chip' + (isLeagueFollowed(lg.id) ? ' on' : '') + (off ? ' off' : ''),
+        title: off ? 'No games in the next 30 days' : null,
         onclick: async (e) => {
+          const chip = e.currentTarget; // (e.target may be the inner tag)
           await toggleLeague(lg.id);
-          e.target.classList.toggle('on');
-          loadView(getSettings().view, { showSkeleton: false });
+          chip.classList.toggle('on');
+          refreshCurrentView({ showSkeleton: false });
         },
-      }, [lg.name]));
+      }, [lg.name, off ? el('span', { class: 'off-tag' }, ['Off-season']) : null]));
     }
     leagueGroups.appendChild(chips);
   }
@@ -1105,7 +1123,7 @@ function openSettings() {
     el('h3', {}, ['Favorite teams']),
     favTeams.length
       ? el('div', { class: 'fav-team-list' }, favTeams.map((t) => el('div', { class: 'fav-team' }, [
-          t.logo ? el('img', { class: 'logo sm', src: t.logo, alt: '' }) : el('span', { class: 'logo sm mono' }, [(t.abbr || t.displayName).slice(0, 2)]),
+          logoImg(t, { cls: 'logo sm', letters: 2, tag: 'span' }),
           el('span', { class: 'fav-team-name' }, [t.displayName]),
           el('span', { class: 'muted small' }, [getLeague(t.leagueId)?.short || '']),
           el('button', {
@@ -1260,7 +1278,11 @@ async function boot() {
   // Pre-warm the search team index in the background so the first 🔍 search is
   // instant. Deferred to idle so it doesn't compete with the initial scores
   // fetch, and persisted for a day so it doesn't re-harvest on every launch.
-  const prewarm = () => buildTeamIndex().catch(() => {});
+  // Off-season tags (one tiny cached request per league) ride along at idle too.
+  const prewarm = () => {
+    buildTeamIndex().catch(() => {});
+    fetchOffSeason([...LEAGUES, F1_OPTION]).then((ids) => { state.offSeason = ids; if (getSettings().view === 'standings') render(); }).catch(() => {});
+  };
   if ('requestIdleCallback' in window) requestIdleCallback(prewarm, { timeout: 5000 });
   else setTimeout(prewarm, 3000);
 
@@ -1274,7 +1296,7 @@ async function boot() {
   // keep "updated Xs ago" honest
   setInterval(() => { if (document.visibilityState === 'visible') renderStatusBar(getSettings(), currentAgg()); }, 15000);
 
-  onFavoritesChange(() => {/* re-render handled by callers */});
+  startClockLoop(); // ticks live soccer clocks between refreshes
 
   // capture install prompt
   window.addEventListener('beforeinstallprompt', (e) => {

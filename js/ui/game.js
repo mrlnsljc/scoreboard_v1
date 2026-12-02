@@ -5,21 +5,14 @@
 
 import { el } from '../util/dom.js';
 import { skeletonView } from './skeleton.js';
-import { errorState } from './render.js';
-
-function backBar(label, onBack) { return el('button', { class: 'back-bar', onclick: onBack }, ['‹ ', label]); }
-
-function teamLogo(side) {
-  if (!side.logo) return el('div', { class: 'gh-logo mono' }, [(side.abbr || '?').slice(0, 3)]);
-  const i = el('img', { class: 'gh-logo', src: side.logo, alt: '', referrerpolicy: 'no-referrer' });
-  i.addEventListener('error', () => i.replaceWith(el('div', { class: 'gh-logo mono' }, [(side.abbr || '?').slice(0, 3)])));
-  return i;
-}
+import { errorState, backBar } from './render.js';
+import { isTickable, tickingClock } from './clock.js';
+import { logoImg } from './logo.js';
 
 function teamScoreRow(side, isFinal) {
   const cls = 'gh-team' + (isFinal && side.winner ? ' winner' : '') + (isFinal && !side.winner ? ' loser' : '');
   return el('div', { class: cls }, [
-    teamLogo(side),
+    logoImg(side, { cls: 'gh-logo', lazy: false }),
     el('span', { class: 'gh-name' }, [side.name || side.abbr]),
     el('span', { class: 'gh-score' }, [side.score || '—']),
   ]);
@@ -126,7 +119,7 @@ export function buildGameView({ result, loading, error, onBack, onSelectPlayer, 
 
   wrap.appendChild(el('div', { class: 'game-head' }, [
     teamScoreRow(result.away, result.isFinal),
-    el('div', { class: 'gh-status' + (result.isLive ? ' live' : '') }, [result.isLive ? el('span', { class: 'live-dot' }) : null, result.status || '']),
+    el('div', { class: 'gh-status' + (result.isLive ? ' live' : '') }, [result.isLive ? el('span', { class: 'live-dot' }) : null, isTickable(result) ? tickingClock(result) : (result.status || '')]),
     teamScoreRow(result.home, result.isFinal),
   ]));
 

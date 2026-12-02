@@ -37,6 +37,7 @@ export const FIREBASE_CONFIG = {
 
 export const APP_CONFIG = {
   appName: 'Scoreboard',
+  version: '1.9.0', // shown in Settings → Data; bump alongside sw.js CACHE_VERSION
 
   // ---- CORS / proxy -------------------------------------------------------
   // ESPN's site.api currently returns `Access-Control-Allow-Origin: *`, so
@@ -51,19 +52,20 @@ export const APP_CONFIG = {
   proxyBase: '', // e.g. 'https://espn-proxy.<you>.workers.dev' or 'http://localhost:8787'
 
   // ---- refresh behaviour --------------------------------------------------
-  liveRefreshMs: 30000,   // auto-refresh cadence while >=1 game is live
+  liveRefreshMs: 10000,   // auto-refresh cadence while >=1 game is live (scores, game page, ticker)
   upcomingDays: 7,        // how many days the Upcoming view looks ahead
   requestTimeoutMs: 12000,// per-request network timeout before falling back to cache
 
   // ---- caching ------------------------------------------------------------
   // TTL after which a cached payload is considered "stale" (still shown, but
-  // flagged). Network success always refreshes the cache regardless of TTL.
+  // flagged). A copy younger than its TTL is reused without a network request;
+  // live polling and the ⟳ button bypass it (see data/http.js `force`).
   scoreboardTtlMs: 60 * 1000,        // 1 min for scores/schedules
   metadataTtlMs: 7 * 24 * 60 * 60 * 1000, // 7 days for logos/badges (TheSportsDB)
 
   // First-run defaults: which leagues to follow so the app isn't empty on
   // first load. After first run we never re-seed (the user is in control).
-  defaultFollowedLeagues: ['nhl', 'fifa.world'],
+  defaultFollowedLeagues: ['nhl', 'uefa.nations'],
 
   // Default region code (see REGIONS). Controls the `region`+`lang` params sent
   // to ESPN, which localize broadcast listings + team names where ESPN has data.
@@ -158,6 +160,14 @@ export const LEAGUES = [
   { id: 'uefa.champions', name: 'Champions League', short: 'UCL', sport: 'soccer', league: 'uefa.champions',
     group: 'Soccer', hasDraws: true, intl: false, tsdb: 'UEFA Champions League', logo: 'https://a.espncdn.com/i/leaguelogos/soccer/500/2.png' },
 
+  // Europa (Dinamo Zagreb, 2026-27) + Conference League (Hajduk Split) — full ESPN
+  // coverage, so Croatia's big clubs get live scores, box scores and stats here.
+  { id: 'uefa.europa', name: 'Europa League', short: 'UEL', sport: 'soccer', league: 'uefa.europa',
+    group: 'Soccer', hasDraws: true, intl: false, tsdb: 'UEFA Europa League', logo: 'https://a.espncdn.com/i/leaguelogos/soccer/500/2310.png' },
+
+  { id: 'uefa.europa.conf', name: 'Conference League', short: 'UECL', sport: 'soccer', league: 'uefa.europa.conf',
+    group: 'Soccer', hasDraws: true, intl: false, tsdb: 'UEFA Europa Conference League', logo: 'https://a.espncdn.com/i/leaguelogos/soccer/500/20296.png' },
+
   // ---- Croatian HNL — NOT on ESPN, so this league is powered by TheSportsDB
   // (source:'tsdb'). Schedule + season table + results; live in-game scores and
   // team/game drill-downs aren't available for it. Set a personal TheSportsDB key
@@ -170,9 +180,8 @@ export const LEAGUES = [
   // ---- International soccer (follow the Croatia national team here) ----
   // A national team keeps the SAME ESPN team id across these competitions, so
   // favoriting "Croatia" in any one of them highlights its games in all of them.
-  { id: 'fifa.world', name: 'World Cup', short: 'World Cup', sport: 'soccer', league: 'fifa.world',
-    group: 'International', hasDraws: true, intl: true, tsdb: '', logo: 'https://a.espncdn.com/i/leaguelogos/soccer/500/4.png' },
-
+  // (The World Cup was removed after the 2026 tournament — re-add it for 2030:
+  //  { id:'fifa.world', sport:'soccer', league:'fifa.world', intl:true, ... }.)
   { id: 'uefa.nations', name: 'UEFA Nations League', short: 'Nations', sport: 'soccer', league: 'uefa.nations',
     group: 'International', hasDraws: true, intl: true, tsdb: '', logo: 'https://a.espncdn.com/i/leaguelogos/soccer/500/2395.png' },
 
@@ -193,6 +202,11 @@ export function leagueLogoUrl(league) {
   if (['nhl', 'nba', 'nfl', 'mlb'].includes(league.league)) return NA_LOGO(league.league);
   return '';
 }
+
+// Where saved favorites/follows of a REMOVED league should move to. A national
+// team keeps its ESPN id across international competitions, so a "Croatia"
+// favorite saved under the World Cup keeps working under the Nations League.
+export const RETIRED_LEAGUES = { 'fifa.world': 'uefa.nations' };
 
 // Convenience lookups ---------------------------------------------------------
 export const LEAGUE_BY_ID = Object.fromEntries(LEAGUES.map((l) => [l.id, l]));

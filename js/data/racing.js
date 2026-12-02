@@ -14,6 +14,7 @@
 // =============================================================================
 
 import { getJSON } from './http.js';
+import { getCurrentSeason } from './season.js';
 
 const SITE = 'https://site.api.espn.com/apis/site/v2/sports';
 const STANDINGS = 'https://site.api.espn.com/apis/v2/sports';
@@ -32,7 +33,10 @@ function raceCompetition(ev) {
 
 export async function fetchRacing(league = { sport: 'racing', league: 'f1' }) {
   const slug = league.league || 'f1';
-  const year = new Date().getFullYear();
+  // ESPN's current-season pointer (so January shows the season that just ended,
+  // not an empty new year, until ESPN rolls F1 over). Racing still accepts ranges.
+  let year;
+  try { year = (await getCurrentSeason({ sport: 'racing', league: slug })).year; } catch { year = new Date().getFullYear(); }
   const [stRes, sbRes] = await Promise.allSettled([
     getJSON(`${STANDINGS}/racing/${slug}/standings`, { cacheKey: `racing:standings:${slug}`, ttlMs: 30 * 60 * 1000 }),
     getJSON(`${SITE}/racing/${slug}/scoreboard?dates=${year}0101-${year}1231`, { cacheKey: `racing:sched:${slug}:${year}`, ttlMs: 30 * 60 * 1000 }),

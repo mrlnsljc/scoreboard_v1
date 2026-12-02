@@ -74,12 +74,31 @@ function pruneCache() {
   keys.slice(0, Math.ceil(keys.length / 2)).forEach((k) => localStorage.removeItem(k));
 }
 
+// Identical requests already in flight share one network call (e.g. Upcoming and
+// the ticker both asking for this month's NBA games at startup).
+const inFlight = new Map();
+
 /**
  * Fetch JSON with caching + offline fallback.
+ *  • A cached copy younger than `ttlMs` is returned WITHOUT a network request
+ *    (pass `force: true` to always hit the network — live polling, manual refresh).
+ *  • On any network/HTTP failure the last good copy is served, marked `stale`.
  * @returns {Promise<{data:any, fetchedAt:number, stale:boolean, source:'network'|'cache', error?:FetchError}>}
  *   On total failure with no cache, throws FetchError.
  */
-export async function getJSON(targetUrl, { cacheKey, ttlMs = APP_CONFIG.scoreboardTtlMs, timeoutMs = APP_CONFIG.requestTimeoutMs } = {}) {
+export async function getJSON(targetUrl, { cacheKey, ttlMs = APP_CONFIG.scoreboardTtlMs, timeoutMs = APP_CONFIG.requestTimeoutMs, force = false } = {}) {
+  if (!force && cacheKey && ttlMs > 0) {
+    const cached = readCache(cacheKey);
+    if (cached && Date.now() - cached.fetchedAt < ttlMs) return { ...cached, stale: false, source: 'cache' };
+  }
+  const flightKey = `${targetUrl}|${cacheKey || ''}`;
+  if (inFlight.has(flightKey)) return inFlight.get(flightKey);
+  const p = fetchJSON(targetUrl, { cacheKey, timeoutMs });
+  inFlight.set(flightKey, p);
+  try { return await p; } finally { inFlight.delete(flightKey); }
+}
+
+async function fetchJSON(targetUrl, { cacheKey, timeoutMs }) {
   const url = resolveUrl(targetUrl);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);

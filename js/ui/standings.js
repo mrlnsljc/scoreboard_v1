@@ -9,6 +9,7 @@ import { skeletonView } from './skeleton.js';
 import { emptyState, errorState } from './render.js';
 import { isTeamFavorite } from '../store/favorites.js';
 import { leaguePicker } from './leaguePicker.js';
+import { logoImg, photoImg } from './logo.js';
 
 const CLINCH = { x: 'Clinched playoff spot', y: 'Clinched division', z: 'Clinched top seed', p: 'Clinched best record', '*': 'Clinched', c: 'Clinched', e: 'Eliminated', o: 'Eliminated' };
 function clinchBadge(c) {
@@ -18,9 +19,7 @@ function clinchBadge(c) {
 }
 
 function teamCell(row, onSelectTeam) {
-  const logo = row.logo
-    ? (() => { const i = el('img', { class: 'logo sm', src: row.logo, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }); i.addEventListener('error', () => i.replaceWith(el('span', { class: 'logo sm mono' }, [(row.abbr || row.name).slice(0, 2)]))); return i; })()
-    : el('span', { class: 'logo sm mono' }, [(row.abbr || row.name).slice(0, 2)]);
+  const logo = logoImg(row, { cls: 'logo sm', letters: 2, tag: 'span' });
   // TheSportsDB leagues (HNL) have no ESPN team page → plain, non-clickable name.
   const nameEl = row.noTeamPage
     ? el('span', { class: 'team-name-plain' }, [row.name])
@@ -76,11 +75,7 @@ function leadersBody(leaders, loading, allTime, onSelectPlayer, onSetAllTime, on
   if (!leaders) { wrap.appendChild(errorState('Couldn’t load leaders', 'Stat leaders were unavailable for this league/season.', { onRetry })); return wrap; }
   if (!leaders.categories.length) { wrap.appendChild(emptyState('No leaders yet', 'Try a different season — stat leaders appear once games have been played.')); return wrap; }
   const hsSlug = leaders.league.sport === 'soccer' ? 'soccer' : leaders.league.league;
-  const headshot = (id) => {
-    const img = el('img', { class: 'leader-head', src: `https://a.espncdn.com/i/headshots/${hsSlug}/players/full/${id}.png`, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' });
-    img.addEventListener('error', () => img.remove());
-    return img;
-  };
+  const headshot = (id) => photoImg(`https://a.espncdn.com/i/headshots/${hsSlug}/players/full/${id}.png`, { cls: 'leader-head', fallback: 'none' });
   const grid = el('div', { class: 'leaders-grid' });
   for (const c of leaders.categories) {
     grid.appendChild(el('div', { class: 'leader-card' }, [
@@ -101,13 +96,13 @@ function leadersBody(leaders, loading, allTime, onSelectPlayer, onSetAllTime, on
   return wrap;
 }
 
-export function buildStandingsView({ leagues, selectedId, mode = 'teams', scope = 'grouped', result, leaders, loading, leadersLoading, error, sortIndex, sortDir = 'desc', seasons, activeSeason, leadersAllTime, bracketNode, calendarNode, onSelectLeague, onSelectSeason, onSelectTeam, onSelectPlayer, onSetMode, onSetAllTime, onSetScope, onExpandCategory, onSort, onRetry }) {
+export function buildStandingsView({ leagues, selectedId, mode = 'teams', scope = 'grouped', result, leaders, loading, leadersLoading, error, sortIndex, sortDir = 'desc', seasons, activeSeason, leadersAllTime, bracketNode, calendarNode, offSeason, onSelectLeague, onSelectSeason, onSelectTeam, onSelectPlayer, onSetMode, onSetAllTime, onSetScope, onExpandCategory, onSort, onRetry }) {
   const wrap = el('div', { class: 'standings-view' });
 
   // league picker (custom control so each league shows its logo)
   const bar = el('div', { class: 'standings-bar' }, [
     el('span', { class: 'small muted' }, ['League']),
-    leaguePicker({ leagues, selectedId, onSelect: onSelectLeague }),
+    leaguePicker({ leagues, selectedId, onSelect: onSelectLeague, offSeason }),
     modeToggle(mode, onSetMode),
   ]);
 
@@ -190,12 +185,7 @@ export function buildStandingsView({ leagues, selectedId, mode = 'teams', scope 
 // the complete list once the extra athlete names resolve.
 // ---------------------------------------------------------------------------
 export function buildLeadersExpandModal({ title, rows, hsSlug, onSelectPlayer, onClose }) {
-  const headshot = (id) => {
-    if (!id) return el('span', { class: 'lx-head mono' }, ['']);
-    const i = el('img', { class: 'lx-head', src: `https://a.espncdn.com/i/headshots/${hsSlug}/players/full/${id}.png`, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' });
-    i.addEventListener('error', () => i.replaceWith(el('span', { class: 'lx-head mono' }, [''])));
-    return i;
-  };
+  const headshot = (id) => photoImg(id ? `https://a.espncdn.com/i/headshots/${hsSlug}/players/full/${id}.png` : '', { cls: 'lx-head', tag: 'span' });
   let loadingMore = true;
   const list = el('div', { class: 'search-results lx-list' });
 

@@ -9,16 +9,13 @@
 
 import { el } from '../util/dom.js';
 import { leagueLogoUrl } from '../config.js';
+import { logoImg } from './logo.js';
 
 // Logo (or emoji/monogram fallback) for one league option.
 function leagueIcon(league, cls = 'lp-logo') {
   // Golf has no logo — it carries an emoji in its name; show the emoji.
   if (league.id === 'golf') return el('span', { class: `${cls} emoji`, aria: { hidden: 'true' } }, ['⛳']);
-  const url = leagueLogoUrl(league);
-  if (!url) return el('span', { class: `${cls} mono` }, [(league.short || league.name || '?').slice(0, 3)]);
-  const img = el('img', { class: cls, src: url, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' });
-  img.addEventListener('error', () => img.replaceWith(el('span', { class: `${cls} mono` }, [(league.short || league.name || '?').slice(0, 3)])));
-  return img;
+  return logoImg({ logo: leagueLogoUrl(league), abbr: league.short || league.name }, { cls, tag: 'span' });
 }
 
 // Display name without a leading emoji (the golf option embeds "⛳ " in its name).
@@ -27,7 +24,9 @@ function cleanName(league) {
 }
 
 // Returns the picker button element. `onSelect(id)` fires on choice.
-export function leaguePicker({ leagues, selectedId, onSelect, ariaLabel = 'League' }) {
+// `offSeason`: Set of league ids with no games in the next 30 days — listed
+// last (registry order otherwise kept) with an "Off-season" tag.
+export function leaguePicker({ leagues, selectedId, onSelect, offSeason = new Set(), ariaLabel = 'League' }) {
   const current = leagues.find((l) => l.id === selectedId) || leagues[0];
 
   const menu = el('div', { class: 'lp-menu', role: 'listbox', aria: { label: ariaLabel } });
@@ -58,14 +57,17 @@ export function leaguePicker({ leagues, selectedId, onSelect, ariaLabel = 'Leagu
     open = true;
     wrap.classList.add('open');
     btn.setAttribute('aria-expanded', 'true');
-    // build (or rebuild) the option rows each open so the selection mark is fresh
-    menu.replaceChildren(...leagues.map((l) => el('button', {
-      class: 'lp-opt' + (l.id === selectedId ? ' on' : ''), type: 'button', role: 'option',
+    // build (or rebuild) the option rows each open so the selection mark is fresh;
+    // in-season leagues first, off-season ones after (stable sort keeps order)
+    const ordered = leagues.slice().sort((a, b) => Number(offSeason.has(a.id)) - Number(offSeason.has(b.id)));
+    menu.replaceChildren(...ordered.map((l) => el('button', {
+      class: 'lp-opt' + (l.id === selectedId ? ' on' : '') + (offSeason.has(l.id) ? ' off' : ''), type: 'button', role: 'option',
       aria: { selected: String(l.id === selectedId) },
       onclick: () => { close(); if (l.id !== selectedId) onSelect(l.id); },
     }, [
       leagueIcon(l, 'lp-logo sm'),
       el('span', { class: 'lp-opt-name' }, [cleanName(l)]),
+      offSeason.has(l.id) ? el('span', { class: 'off-tag' }, ['Off-season']) : null,
       l.id === selectedId ? el('span', { class: 'lp-check', aria: { hidden: 'true' } }, ['✓']) : null,
     ])));
     // defer listener attach so the opening click doesn't immediately close it

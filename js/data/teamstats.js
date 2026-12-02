@@ -13,6 +13,7 @@
 // =============================================================================
 
 import { getJSON } from './http.js';
+import { getCurrentSeason, seasonLabel } from './season.js';
 
 const CORE = 'https://sports.core.api.espn.com/v2/sports';
 
@@ -92,24 +93,40 @@ function readStats(data, picks) {
   return out;
 }
 
-// Returns { stats:[{label,value}], season, note }. Never throws — empty stats just
-// hide the panel. Tries the current season year then the previous (handles e.g.
-// NFL in the offseason, where the new season's regular-season stats don't exist yet).
+// A brand-new season can return a full stat sheet of zeros before any games are
+// played; treat "0 games played" as "no stats yet" so we fall back to last season.
+function hasGames(data) {
+  for (const c of (data?.splits?.categories || [])) {
+    for (const s of (c.stats || [])) {
+      if (['gamesPlayed', 'teamGamesPlayed', 'games', 'appearances'].includes(s?.name)) return Number(s.value) > 0;
+    }
+  }
+  return true; // no games-played stat to judge by — trust the payload
+}
+
+// Returns { stats:[{label,value,desc}], season, seasonLabel, isPrevious, note }.
+// Never throws — empty stats just hide the panel. The season comes from ESPN's
+// current-season pointer (season.js), so it rolls over by itself; if the new
+// season has no stats yet (pre-season / first days), it shows last season and
+// says so.
 export async function fetchTeamAdvancedStats(league, teamId) {
   const picks = PICKS[league.sport];
   if (!picks) return { stats: [] };
   const type = seasonType(league.sport);
-  const y = new Date().getFullYear();
-  for (const yr of [y, y - 1]) {
+  let current;
+  try { current = (await getCurrentSeason(league)).year; } catch { current = new Date().getFullYear(); }
+  for (const yr of [current, current - 1]) {
     const url = `${CORE}/${league.sport}/leagues/${league.league}/seasons/${yr}/types/${type}/teams/${teamId}/statistics`;
     try {
       const res = await getJSON(url, { cacheKey: `teamstats:${league.id}:${teamId}:${yr}`, ttlMs: 6 * 3600 * 1000 });
+      if (!hasGames(res.data)) continue;
       const stats = readStats(res.data, picks);
       if (stats.length) {
-        return {
-          stats, season: yr,
-          note: league.sport === 'soccer' ? 'Season averages. Per-match possession & shots appear on each game page. (xG isn’t in ESPN’s free data.)' : '',
-        };
+        const isPrevious = yr !== current;
+        const notes = [];
+        if (isPrevious) notes.push(`The ${seasonLabel(league, current)} season’s stats aren’t posted yet — showing last season.`);
+        if (league.sport === 'soccer') notes.push('Season averages. Per-match possession & shots appear on each game page. (xG isn’t in ESPN’s free data.)');
+        return { stats, season: yr, seasonLabel: seasonLabel(league, yr), isPrevious, note: notes.join(' ') };
       }
     } catch { /* try the previous season */ }
   }

@@ -99,7 +99,19 @@ export async function fetchTsdbScoreboard(league, datesParam) {
   return { league, games, fetchedAt: res.fetchedAt, stale: res.stale, source: 'tsdb', error: res.error };
 }
 
-const TABLE_COLS = [['P', 'P'], ['W', 'W'], ['D', 'D'], ['L', 'L'], ['GF', 'GF'], ['GA', 'GA'], ['GD', 'GD'], ['PTS', 'PTS']];
+// Start time (ms) of the league's next scheduled match, or null. (The free
+// eventsseason feed returns a season's FIRST games, so it can't answer "what's
+// next" — eventsnextleague can.)
+export async function fetchTsdbNextEventMs(league) {
+  const url = `${BASE}/${apiKey()}/eventsnextleague.php?id=${league.tsdbLeagueId}`;
+  const res = await getJSON(url, { cacheKey: `tsdb:next:${league.id}`, ttlMs: 6 * 3600 * 1000 });
+  const times = (res.data?.events || [])
+    .map((ev) => (ev.strTimestamp ? Date.parse(ev.strTimestamp) : Date.parse(`${ev.dateEvent}T${ev.strTime || '00:00:00'}Z`)))
+    .filter(Number.isFinite);
+  return times.length ? Math.min(...times) : null;
+}
+
+const TABLE_COLS =[['P', 'P'], ['W', 'W'], ['D', 'D'], ['L', 'L'], ['GF', 'GF'], ['GA', 'GA'], ['GD', 'GD'], ['PTS', 'PTS']];
 
 // Same return shape as data/standings.js fetchStandings.
 export async function fetchTsdbStandings(league, season) {

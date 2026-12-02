@@ -149,10 +149,7 @@ body {
   padding: 12px 14px; box-shadow: var(--shadow); position: relative; overflow: hidden;
 }
 .game-card { transition: border-color .15s, transform .05s; }
-.game-card.is-live { border-color: color-mix(in srgb, var(--live) 55%, var(--border)); }
-.game-card.is-live::before {
-  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--live);
-}
+.game-card.is-live { border-color: color-mix(in srgb, var(--live) 70%, var(--border)); }
 .game-card.pinned { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); background: linear-gradient(180deg, var(--accent-soft), transparent 60%), var(--card); }
 
 .card-top { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; min-height: 22px; }
@@ -171,7 +168,7 @@ body {
 .team-row + .team-row { border-top: 1px solid var(--border); }
 .logo { width: 30px; height: 30px; object-fit: contain; border-radius: 6px; flex: none; }
 .logo.sm { width: 22px; height: 22px; }
-.logo.mono { display: grid; place-items: center; color: #fff; font-size: 10px; font-weight: 800; letter-spacing: .3px; text-shadow: 0 1px 1px rgba(0,0,0,.4); }
+.logo.mono { display: grid; place-items: center; background: #3a4250; color: #fff; font-size: 10px; font-weight: 800; letter-spacing: .3px; text-shadow: 0 1px 1px rgba(0,0,0,.4); }
 .logo.sm.mono { font-size: 9px; }
 
 .team-meta { min-width: 0; display: flex; flex-direction: column; }
@@ -187,7 +184,9 @@ body {
 .star:hover { color: var(--accent); background: var(--accent-soft); }
 .star.on { color: var(--accent); }
 
-.card-foot { margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+/* flows like a sentence ("ESPN+ / TNT · TD Garden") so long TV lists wrap cleanly */
+.card-foot { margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--border); font-size: 12px; line-height: 1.5; color: var(--muted); }
+.foot-sep { margin: 0 6px; }
 .foot-item.muted { color: var(--muted-2); }
 
 /* ---- empty / error -------------------------------------------------------- */
@@ -564,10 +563,14 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent);
 html[data-theme="dark"] .date-input::-webkit-calendar-picker-indicator { filter: invert(1); }
 
 /* ---- team-color accents (pure aesthetics; subtle + theme-aware) ----------- */
-/* Scoped away from .is-live (red) and .pinned (green) so semantic states win. */
-.game-card.accented:not(.is-live):not(.pinned) {
-  border-left: 3px solid var(--team-accent);
-  background: linear-gradient(90deg, color-mix(in srgb, var(--team-accent) 8%, transparent), transparent 55%), var(--card);
+/* Game cards: a left stripe split between the two teams — away color on top,
+   home below, matching the rows. Pure decoration; "live" is only ever shown by
+   the red border + LIVE badge, so the two can't be confused. */
+.team-stripe {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 4px;
+  background: linear-gradient(to bottom,
+    var(--away-color, var(--border-strong)) 0 50%,
+    var(--home-color, var(--border-strong)) 50% 100%);
 }
 .mt-card.accented {
   border-left: 3px solid var(--team-accent);
@@ -708,3 +711,15 @@ html[data-theme="dark"] .date-input::-webkit-calendar-picker-indicator { filter:
   .cal-chip-r { display: none; }
   .cal-wd { font-size: 9px; }
 }
+
+/* ---- off-season tags (league picker + Settings chips) --------------------- */
+.off-tag {
+  margin-left: 6px; flex: none; white-space: nowrap;
+  font-size: 9px; font-weight: 750; letter-spacing: .4px; text-transform: uppercase;
+  color: var(--muted-2); border: 1px solid var(--border); border-radius: 999px; padding: 1px 6px;
+}
+.lp-opt.off .lp-opt-name, .lp-opt.off .lp-logo { opacity: .6; }
+.chip.off { opacity: .75; }
+
+/* ---- live soccer clock (ticks between refreshes) -------------------------- */
+.tick-clock { font-variant-numeric: tabular-nums; }

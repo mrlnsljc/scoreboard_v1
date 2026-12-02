@@ -4,11 +4,8 @@
 
 import { el } from '../util/dom.js';
 import { skeletonView } from './skeleton.js';
-import { errorState } from './render.js';
-
-function backBar(label, onBack) {
-  return el('button', { class: 'back-bar', onclick: onBack }, ['‹ ', label]);
-}
+import { errorState, backBar } from './render.js';
+import { photoImg } from './logo.js';
 
 // A season stats table whose columns sort in place when you click a header.
 // Column 0 is Season; columns 1.. are the stat labels. Values parse the leading
@@ -66,15 +63,9 @@ export function buildPlayerView({ result, loading, error, backLabel, onBack, onR
   if (error || !result) { wrap.appendChild(errorState('Couldn’t load player', error?.message || 'Player data was unavailable.', { onRetry })); return wrap; }
 
   const p = result.player;
-  const head = p.headshot
-    ? (() => { const i = el('img', { class: 'player-head', src: p.headshot, alt: '', referrerpolicy: 'no-referrer' }); i.addEventListener('error', () => i.replaceWith(el('div', { class: 'player-head mono' }, [p.name.slice(0, 1)]))); return i; })()
-    : el('div', { class: 'player-head mono' }, [p.name.slice(0, 1)]);
-
-  const flagEl = p.flag ? (() => {
-    const i = el('img', { class: 'player-flag', src: p.flag, alt: p.citizenship || '', title: p.citizenship || '', referrerpolicy: 'no-referrer' });
-    i.addEventListener('error', () => i.remove());
-    return i;
-  })() : null;
+  const head = photoImg(p.headshot, { cls: 'player-head', text: p.name.slice(0, 1), lazy: false });
+  const flagEl = p.flag ? photoImg(p.flag, { cls: 'player-flag', fallback: 'none', lazy: false }) : null;
+  if (flagEl) flagEl.title = p.citizenship || '';
 
   wrap.appendChild(el('div', { class: 'detail-head' }, [
     head,

@@ -7,13 +7,7 @@ import { el } from '../util/dom.js';
 import { formatLocalDay, formatLocalTime } from '../util/dates.js';
 import { emptyState, formPills } from './render.js';
 import { downloadTeamICS } from '../util/ics.js';
-
-function logoEl(team) {
-  if (!team.logo) return el('div', { class: 'mt-logo mono', style: { background: team.color || '#3a4250' } }, [(team.abbr || team.name).slice(0, 3)]);
-  const i = el('img', { class: 'mt-logo', src: team.logo, alt: '', referrerpolicy: 'no-referrer' });
-  i.addEventListener('error', () => i.replaceWith(el('div', { class: 'mt-logo mono' }, [(team.abbr || team.name).slice(0, 3)])));
-  return i;
-}
+import { logoImg } from './logo.js';
 
 function gameLine(label, game, teamId, onSelectGame) {
   if (!game) return el('div', { class: 'mt-line muted' }, [el('span', { class: 'mt-line-label' }, [label]), el('span', {}, ['—'])]);
@@ -53,7 +47,7 @@ export function buildMyTeamsView({ cards, hasFavorites, onSelectTeam, onSelectGa
     if (c.loading || !c.result) {
       grid.appendChild(el('div', { class: 'card mt-card' }, [
         el('div', { class: 'mt-head' }, [
-          el('div', { class: 'mt-logo mono' }, [(c.fav.abbr || c.fav.displayName || '?').slice(0, 2)]),
+          logoImg(c.fav, { cls: 'mt-logo', letters: 2 }), // saved logo while the card loads
           el('span', { class: 'mt-name' }, [c.fav.displayName]),
         ]),
         el('p', { class: 'muted small' }, [c.error ? 'Couldn’t load.' : 'Loading…']),
@@ -64,7 +58,7 @@ export function buildMyTeamsView({ cards, hasFavorites, onSelectTeam, onSelectGa
     const sched = c.result.schedule || [];
     grid.appendChild(el('div', { class: 'card mt-card' + (t.color ? ' accented' : ''), style: t.color ? { '--team-accent': t.color } : null }, [
       el('div', { class: 'mt-head' }, [
-        logoEl(t),
+        logoImg(t, { cls: 'mt-logo' }),
         el('button', { class: 'mt-name link-team', onclick: () => onSelectTeam(t.leagueId, t.id) }, [t.name]),
         el('span', { class: 'spacer' }),
         sched.length ? el('button', { class: 'mt-ics', title: 'Add schedule to calendar (.ics)', aria: { label: `Add ${t.name} schedule to calendar` }, onclick: (e) => { e.stopPropagation(); downloadTeamICS(t, sched); } }, ['⤓']) : null,

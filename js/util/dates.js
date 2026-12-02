@@ -32,6 +32,23 @@ export function startOfMonth(date) { return new Date(date.getFullYear(), date.ge
 export function endOfMonth(date) { return new Date(date.getFullYear(), date.getMonth() + 1, 0); }
 export function addMonths(date, n) { return new Date(date.getFullYear(), date.getMonth() + n, 1); }
 
+// 'YYYYMMDD' -> local Date at midnight.
+export function parseYmd(s) {
+  return new Date(Number(s.slice(0, 4)), Number(s.slice(4, 6)) - 1, Number(s.slice(6, 8)));
+}
+// 'YYYYMM' key for a date's calendar month (sortable as a string).
+export function monthKey(date) {
+  return `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}`;
+}
+// Every 'YYYYMM' key from start's month through end's month, inclusive.
+export function monthKeysCovering(start, end) {
+  const keys = [];
+  const d = new Date(start.getFullYear(), start.getMonth(), 1);
+  const stop = new Date(end.getFullYear(), end.getMonth(), 1);
+  while (d <= stop) { keys.push(monthKey(d)); d.setMonth(d.getMonth() + 1); }
+  return keys;
+}
+
 // Parse a native <input type="date"> value ("YYYY-MM-DD") into a LOCAL Date at
 // midnight (new Date('YYYY-MM-DD') would parse as UTC and shift the day).
 export function parseLocalDate(str) {
