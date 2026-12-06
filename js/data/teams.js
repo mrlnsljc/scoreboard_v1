@@ -26,18 +26,11 @@ import { getJSON } from './http.js';
 import { APP_CONFIG, LEAGUES, getRegion } from '../config.js';
 import { teamFavKey } from '../store/favorites.js';
 import { getSettings } from '../store/settings.js';
-import { fetchScoreboard } from './espn.js';
+import { fetchScoreboard, pickLogo } from './espn.js';
 import { addDays, yyyymmddRange } from '../util/dates.js';
 
 const CORE_API = 'https://sports.core.api.espn.com/v2/sports';
 
-function pickLogo(team) {
-  if (team.logo) return team.logo;
-  const logos = team.logos;
-  if (!Array.isArray(logos) || !logos.length) return '';
-  const def = logos.find((l) => (l.rel || []).includes('default')) || logos[0];
-  return def?.href || '';
-}
 
 // --- source 1: harvest teams from a wide scoreboard window -------------------
 async function harvestLeagueTeams(league) {

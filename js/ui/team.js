@@ -6,13 +6,13 @@
 import { el } from '../util/dom.js';
 import { formatLocalDay, formatLocalTime, startOfMonth, endOfMonth } from '../util/dates.js';
 import { skeletonView } from './skeleton.js';
-import { emptyState, errorState, formPills, backBar } from './render.js';
+import { errorState, formPills, backBar } from './render.js';
 import { logoImg, photoImg } from './logo.js';
 import { downloadTeamICS } from '../util/ics.js';
 import { buildCalendarView } from './calendar.js';
 
 // one schedule row from this team's perspective
-function scheduleRow(game, teamId) {
+function scheduleRow(game, teamId, onSelectGame) {
   const me = game.home.teamId === teamId ? game.home : game.away;
   const opp = game.home.teamId === teamId ? game.away : game.home;
   const home = game.home.teamId === teamId;
@@ -27,7 +27,7 @@ function scheduleRow(game, teamId) {
   } else {
     result = Number.isFinite(game.startMs) ? formatLocalTime(new Date(game.startMs)) : '—';
   }
-  return el('tr', {}, [
+  return el('tr', { class: onSelectGame ? 'tappable' : '', onclick: onSelectGame ? () => onSelectGame(game) : null }, [
     el('td', { class: 'c-date' }, [Number.isFinite(game.startMs) ? formatLocalDay(new Date(game.startMs)) : '—']),
     el('td', { class: 'c-match' }, [
       el('span', { class: 'muted' }, [home ? 'vs ' : '@ ']),
@@ -70,7 +70,7 @@ function rosterCard(p, onSelectPlayer) {
 
 export function buildTeamView({ result, loading, error, schedView = 'table', calMonth, onSetSchedView, onTeamCalPrev, onTeamCalNext, onSelectGame, onBack, onSelectPlayer, onToggleFav, isFav, onRetry }) {
   const wrap = el('div', { class: 'detail-view' });
-  wrap.appendChild(backBar('Standings', onBack));
+  wrap.appendChild(backBar('Back', onBack));
 
   if (loading) { wrap.appendChild(skeletonView(1)); return wrap; }
   if (error || !result) { wrap.appendChild(errorState('Couldn’t load team', error?.message || 'Team data was unavailable.', { onRetry })); return wrap; }
@@ -118,7 +118,7 @@ export function buildTeamView({ result, loading, error, schedView = 'table', cal
     wrap.appendChild(el('div', { class: 'table-wrap' }, [
       el('table', { class: 'sched-table' }, [
         el('thead', {}, [el('tr', {}, [el('th', {}, ['Date']), el('th', {}, ['Matchup']), el('th', { class: 'c-result' }, ['Result'])])]),
-        el('tbody', {}, result.schedule.map((g) => scheduleRow(g, t.id))),
+        el('tbody', {}, result.schedule.map((g) => scheduleRow(g, t.id, onSelectGame))),
       ]),
     ]));
   }

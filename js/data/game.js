@@ -10,16 +10,10 @@
 import { getJSON } from './http.js';
 import { getRegion } from '../config.js';
 import { getSettings } from '../store/settings.js';
+import { pickLogo } from './espn.js';
 
 const SITE = 'https://site.api.espn.com/apis/site/v2/sports';
 
-function pickLogo(t) {
-  if (!t) return '';
-  if (t.logo) return t.logo;
-  const l = t.logos;
-  if (Array.isArray(l) && l.length) { const d = l.find((x) => (x.rel || []).includes('default')) || l[0]; return d?.href || ''; }
-  return '';
-}
 function num(v) { return v && typeof v === 'object' ? (v.displayValue ?? v.value) : v; }
 
 export async function fetchGameSummary(league, gameId, { force = false } = {}) {

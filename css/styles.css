@@ -380,6 +380,7 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent);
 .sched-table thead th, .player-table thead th { background: var(--bg-elev); color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .4px; border-bottom: 1px solid var(--border); position: sticky; top: 0; }
 .sched-table tbody tr, .player-table tbody tr { border-top: 1px solid var(--border); }
 .sched-table tbody tr:hover, .player-table tbody tr:hover { background: var(--card-hover); }
+.sched-table tbody tr.tappable { cursor: pointer; }
 .sched-table .c-date { color: var(--muted); }
 .sched-table .c-match { width: 100%; }
 .sched-table .c-match .logo.sm { margin: 0 6px; vertical-align: middle; }

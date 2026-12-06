@@ -12,7 +12,7 @@
    Bump CACHE_VERSION to force clients onto new assets.
    ============================================================================= */
 
-const CACHE_VERSION = 'v16';
+const CACHE_VERSION = 'v17';
 const SHELL_CACHE = `sb-shell-${CACHE_VERSION}`;
 const API_CACHE = `sb-api-${CACHE_VERSION}`;
 const IMG_CACHE = `sb-img-${CACHE_VERSION}`;
@@ -24,6 +24,18 @@ const SHELL_ASSETS = [
   './manifest.webmanifest',
   './css/styles.css',
   './js/app.js',
+  './js/core/state.js',
+  './js/controllers/detail.js',
+  './js/controllers/scores.js',
+  './js/controllers/ticker.js',
+  './js/controllers/standings.js',
+  './js/controllers/myteams.js',
+  './js/controllers/actions.js',
+  './js/controllers/settings.js',
+  './js/data/season.js',
+  './js/data/activity.js',
+  './js/ui/logo.js',
+  './js/ui/clock.js',
   './js/config.js',
   './js/util/dom.js',
   './js/util/dates.js',

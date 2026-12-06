@@ -37,7 +37,7 @@ export const FIREBASE_CONFIG = {
 
 export const APP_CONFIG = {
   appName: 'Scoreboard',
-  version: '1.9.0', // shown in Settings → Data; bump alongside sw.js CACHE_VERSION
+  version: '2.0.1', // shown in Settings → Data; bump alongside sw.js CACHE_VERSION
 
   // ---- CORS / proxy -------------------------------------------------------
   // ESPN's site.api currently returns `Access-Control-Allow-Origin: *`, so

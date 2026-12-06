@@ -18,6 +18,7 @@ import { getRegion } from '../config.js';
 import { getSettings } from '../store/settings.js';
 import { teamFavKey } from '../store/favorites.js';
 import { fetchTsdbStandings } from './tsdb-league.js';
+import { pickLogo } from './espn.js';
 
 const STANDINGS = 'https://site.api.espn.com/apis/v2/sports';
 
@@ -33,15 +34,6 @@ const COLUMNS = {
 
 export function columnsFor(sport) { return COLUMNS[sport] || COLUMNS._default; }
 
-function pickLogo(team) {
-  if (team.logo) return team.logo;
-  const l = team.logos;
-  if (Array.isArray(l) && l.length) {
-    const d = l.find((x) => (x.rel || []).includes('default')) || l[0];
-    return d?.href || '';
-  }
-  return '';
-}
 
 // Recursively gather leaf groups that actually contain entries.
 function collectGroups(node, out) {

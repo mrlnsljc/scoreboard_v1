@@ -56,6 +56,16 @@ function langParam() {
 
 // ---- Endpoint builders ------------------------------------------------------
 // `datesParam`: none (ESPN's "today"), a day 'YYYYMMDD', or a month 'YYYYMM'.
+// A team's logo URL: its `logo` field, else the "default" entry of `logos[]`.
+export function pickLogo(team) {
+  if (!team) return '';
+  if (team.logo) return team.logo;
+  const l = team.logos;
+  if (!Array.isArray(l) || !l.length) return '';
+  const d = l.find((x) => (x.rel || []).includes('default')) || l[0];
+  return d?.href || '';
+}
+
 export function scoreboardUrl(league, datesParam, limit = '300') {
   const base = `${SITE_API}/${league.sport}/${league.league}/scoreboard`;
   // NOTE: we always request region=us for broadcasts. ESPN's free API only

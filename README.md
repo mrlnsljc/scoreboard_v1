@@ -139,7 +139,7 @@ settings UI all pick it up automatically. Common ESPN segments:
 | Basketball | `basketball` | `nba`, `wnba`, `mens-college-basketball` |
 | Football | `football` | `nfl`, `college-football` |
 | Baseball | `baseball` | `mlb` |
-| Soccer | `soccer` | `eng.1`, `esp.1`, `ger.1`, `ita.1`, `fra.1`, `uefa.champions`, `uefa.europa`, `fifa.world`, `uefa.nations`, `fifa.worldq.uefa`, `fifa.friendly`, `mex.1`, `usa.1` |
+| Soccer | `soccer` | `eng.1`, `esp.1`, `ger.1`, `ita.1`, `fra.1`, `uefa.champions`, `uefa.europa`, `uefa.europa.conf`, `uefa.nations`, `fifa.worldq.uefa`, `fifa.friendly`, `mex.1`, `usa.1` |
 
 ---
 
@@ -175,8 +175,17 @@ js/
     render.js           game card / status badge / team row / states
     views.js            Today + Upcoming view assembly
     search.js           command-palette search for teams & leagues
-  app.js                controller: boot, fetch orchestration, live refresh loop,
-                        header + settings drawer, PWA install + SW registration
+    logo.js / clock.js  theme-aware logos; ticking live soccer clock
+  core/state.js         the single app state + render() hook
+  controllers/          ── CONTROLLERS ── load data into state, then render()
+    scores.js           Today/Upcoming fetching, date stepper, live refresh loop
+    standings.js        Standings tab: tables, leaders, bracket, calendar, golf, F1
+    detail.js           team / player / game pages + Back stack
+    myteams.js          My Teams cards
+    ticker.js           header strip of favorite teams' games
+    settings.js         ⚙ Settings drawer
+    actions.js          shared actions (refresh, favorite toggles)
+  app.js                composition root: boot, header/tabs, render(), PWA wiring
 
 proxy/                  ── OPTIONAL CORS PROXY ──
   cloudflare-worker.js  deploy-in-2-minutes Worker
@@ -185,8 +194,8 @@ proxy/                  ── OPTIONAL CORS PROXY ──
 ```
 
 The three layers are deliberately separate: **data/** knows about ESPN,
-**store/** knows about persistence, **ui/** knows about the DOM. They meet only in
-`app.js`.
+**store/** knows about persistence, **ui/** knows about the DOM. **controllers/**
+connect them, and `app.js` wires the controllers together at boot.
 
 ### Data sources
 
@@ -288,7 +297,7 @@ Then set the app's proxy base URL to `http://localhost:8787`.
 - **Timezones:** ESPN event times are absolute (UTC). Everything displayed —
   start times, day grouping — is rendered in your browser's local timezone via
   `Intl`.
-- **First run:** seeds a couple of followed leagues (NHL + World Cup) so the app
+- **First run:** seeds a couple of followed leagues (NHL + UEFA Nations League) so the app
   isn't empty. After that you're in full control; clearing favorites won't re-seed.
 - **Caching/versioning:** bump `CACHE_VERSION` in `sw.js` to push new assets to
   installed clients.
