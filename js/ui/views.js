@@ -8,6 +8,7 @@ import { gameCard, section, emptyState } from './render.js';
 import { hasFavoriteSide } from '../store/favorites.js';
 import { LEAGUES } from '../config.js';
 import { localDayKey, relativeDayLabel } from '../util/dates.js';
+import { compareScoreGames } from '../util/score-options.js';
 
 // Ordering within a group: LIVE first, then upcoming by time, finals last.
 function orderKey(g) {
@@ -22,10 +23,20 @@ const leagueOrder = Object.fromEntries(LEAGUES.map((l, i) => [l.id, i]));
 // TODAY: a "Following" section (favorite-team games, pinned + highlighted) on
 // top, then one section per followed league.
 // ---------------------------------------------------------------------------
-export function buildTodayView(games, { onToggleTeam, onOpenGame, favoritesOnly, hasFavorites, dateLabel = 'today' }) {
+export function buildTodayView(games, { onToggleTeam, onOpenGame, favoritesOnly, hasFavorites, dateLabel = 'today', sort = 'default' }) {
   const wrap = el('div', { class: 'sections' });
   // lower-case for inline copy ("No games yesterday"), keep "Today"->"today"
   const dayWord = /^(today|yesterday|tomorrow)$/i.test(dateLabel) ? dateLabel.toLowerCase() : `on ${dateLabel}`;
+
+  // Explicit sorts operate across leagues; recommended preserves the original
+  // favorite section + league groups. Filtering happens before this builder.
+  if (sort !== 'default' && games.length) {
+    const list = (favoritesOnly ? games.filter(hasFavoriteSide) : games).slice().sort(compareScoreGames(sort, hasFavoriteSide));
+    if (list.length) {
+      wrap.appendChild(section('Games', list.map((g) => gameCard(g, { onToggleTeam, onOpenGame, showLeague: true, pinned: hasFavoriteSide(g) }))));
+      return wrap;
+    }
+  }
 
   const fav = games.filter(hasFavoriteSide).sort(byOrder);
   const favIds = new Set(fav.map((g) => g.id));
@@ -72,7 +83,7 @@ export function buildTodayView(games, { onToggleTeam, onOpenGame, favoritesOnly,
 // UPCOMING: grouped by local day; mixed leagues per day so each card shows a
 // league tag; favorite-team games are pinned to the top of each day + highlighted.
 // ---------------------------------------------------------------------------
-export function buildUpcomingView(games, { onToggleTeam, onOpenGame, favoritesOnly, hasFavorites }) {
+export function buildUpcomingView(games, { onToggleTeam, onOpenGame, favoritesOnly, hasFavorites, sort = 'default' }) {
   const wrap = el('div', { class: 'sections' });
 
   let list = games.slice();
@@ -94,11 +105,12 @@ export function buildUpcomingView(games, { onToggleTeam, onOpenGame, favoritesOn
     byDay.get(key).push(g);
   }
   const dayKeys = [...byDay.keys()].sort();
+  if (sort === 'latest') dayKeys.reverse();
 
   for (const key of dayKeys) {
     const dayGames = byDay.get(key);
     // favorites first within the day, then by time
-    dayGames.sort((a, b) => {
+    dayGames.sort(sort !== 'default' ? compareScoreGames(sort, hasFavoriteSide) : (a, b) => {
       const fa = hasFavoriteSide(a) ? 0 : 1;
       const fb = hasFavoriteSide(b) ? 0 : 1;
       return fa - fb || byOrder(a, b);

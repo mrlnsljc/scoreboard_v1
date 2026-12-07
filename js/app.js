@@ -12,20 +12,24 @@ import { initAuth, FirestoreAdapter } from './auth/firebase.js';
 import { loadSettings, getSettings, updateSettings } from './store/settings.js';
 import {
   loadFavorites, followedLeagueIds, isLeagueFollowed, toggleLeague,
-  favoriteTeamList, isTeamFavorite, hasAnyFavorites,
+  favoriteTeamList, isTeamFavorite,
+  hasFavoriteSide,
 } from './store/favorites.js';
 import { el, $, mount } from './util/dom.js';
 import { timeAgo, relativeDayLabel } from './util/dates.js';
 import { skeletonView } from './ui/skeleton.js';
 import { buildTodayView, buildUpcomingView } from './ui/views.js';
-import { errorState } from './ui/render.js';
+import { errorState, emptyState } from './ui/render.js';
+import { scoreControls } from './ui/score-controls.js';
+import { SCORE_DEFAULTS, scoreOptions, filterScoreGames, scoreFilterCount } from './util/score-options.js';
+import { canadianListing } from './data/canadian-listings.js';
 import { buildTeamView } from './ui/team.js';
 import { buildPlayerView } from './ui/player.js';
 import { buildGameView } from './ui/game.js';
 import { buildMyTeamsView } from './ui/myteams.js';
 import { openSearch } from './ui/search.js';
 import { startClockLoop } from './ui/clock.js';
-import { state, setRenderer } from './core/state.js';
+import { state, setRenderer, renderFor } from './core/state.js';
 import {
   openTeam, setTeamSchedView, teamCalStep, openPlayer, openPlayerFromSearch, openGame,
   backFromDetail, clearDetail,
@@ -40,9 +44,11 @@ import { openSettings } from './controllers/settings.js';
 const VIEWS = ['myteams', 'today', 'upcoming', 'standings'];
 
 // ---- render: draw whatever the state says is on screen -----------------------
-function render() {
+// `forView` = new data for that tab arrived in the background (see renderFor).
+function render(forView) {
   const s = getSettings();
   renderHeader(s);
+  if (forView && (state.detail.type || s.view !== forView)) return;
   const content = $('#content');
   const view = s.view;
   const d = state.detail;
@@ -120,13 +126,43 @@ function render() {
 
   let games = flatten(map);
   if (view === 'upcoming') games = upcomingWindow(games);
+  const options = scoreOptions(s.scoreOptions);
+  const filtered = filterScoreGames(games, options, {
+    favoritesOnly: s.favoritesOnly, isFavorite: hasFavoriteSide,
+    hasCanadianListing: (game) => canadianListing(game).channels.length > 0,
+  });
+  const reset = async () => { await updateSettings({ scoreOptions: { ...SCORE_DEFAULTS }, favoritesOnly: false }); render(); $('#score-sort')?.focus(); };
+  const controls = scoreControls({
+    options, favoritesOnly: s.favoritesOnly, leagues: LEAGUES.filter((l) => map.has(l.id)),
+    shown: filtered.length, total: games.length, open: state.scoreMenuOpen,
+    onOpen: (open) => { state.scoreMenuOpen = open; },
+    onChange: async (key, value) => {
+      state.scoreMenuOpen = true;
+      const current = getSettings();
+      if (key === 'favoritesOnly') await updateSettings({ favoritesOnly: value });
+      else await updateSettings({ scoreOptions: { ...scoreOptions(current.scoreOptions), [key]: value, ...(key === 'sport' ? { league: 'all' } : {}) } });
+      render();
+      $(`#score-${key}`)?.focus();
+    }, onReset: reset,
+  });
   const opts = {
     onToggleTeam, onOpenGame: openGame,
-    favoritesOnly: s.favoritesOnly, hasFavorites: hasAnyFavorites(),
+    favoritesOnly: s.favoritesOnly, hasFavorites: favoriteTeamList().length > 0,
     dateLabel: relativeDayLabel(state.viewDate),
+    sort: options.sort,
   };
-  const node = view === 'today' ? buildTodayView(games, opts) : buildUpcomingView(games, opts);
-  mount(content, [bar, node].filter(Boolean));
+  const noMatches = games.length > 0 && !filtered.length && scoreFilterCount(options) > 0;
+  const node = noMatches
+    ? el('div', { class: 'score-no-matches' }, [emptyState('No games match these filters', 'Adjust your selections or reset to see all loaded games.'), el('button', { class: 'btn', onclick: reset }, ['Reset sort & filters'])])
+    : view === 'today' ? buildTodayView(filtered, opts) : buildUpcomingView(filtered, opts);
+  // Background refresh: swap just the games, so an open filter menu or date
+  // picker survives. Anything that changes the controls themselves redraws all.
+  controls.dataset.key = [view, state.viewDate.toDateString(), ...map.keys()].join();
+  const old = forView && $('.score-controls', content);
+  if (old && old.dataset.key === controls.dataset.key) {
+    $('.score-count', old).textContent = $('.score-count', controls).textContent;
+    content.lastElementChild.replaceWith(node);
+  } else mount(content, [bar, controls, node].filter(Boolean));
   renderStatusBar(s, agg);
 }
 
@@ -138,10 +174,29 @@ function currentAgg() {
 }
 
 // ---- header -----------------------------------------------------------------
+// Icons only show on phones, where the tabs become a bar fixed to the bottom.
+const TAB_ICONS = {
+  myteams: '<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/>',
+  today: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 5v14M7.500 10v4M16.500 10v4"/>',
+  upcoming: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>',
+  standings: '<path d="M4 20v-7h5v7M9 20V5h6v15M15 20V10h5v10z"/>',
+  favorites: '<path d="M12 3.500l2.600 5.400 5.900.8-4.300 4.100 1 5.900-5.200-2.800-5.200 2.800 1-5.900L3.500 9.700l5.900-.8z"/>',
+};
+const tabIcon = (id) => el('span', {
+  class: 'tab-icon', aria: { hidden: 'true' },
+  html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">${TAB_ICONS[id]}</svg>`,
+});
+
 function renderHeader(s) {
   const header = $('#app-header');
   if (!header) return;
   const liveCount = [...state.today.values()].reduce((n, r) => n + r.games.filter((g) => g.isLive).length, 0);
+
+  const favToggle = (cls, children) => el('button', {
+    class: cls + (s.favoritesOnly ? ' on' : ''),
+    title: 'Show only favorites', aria: { pressed: String(s.favoritesOnly) },
+    onclick: async () => { await updateSettings({ favoritesOnly: !s.favoritesOnly }); render(); },
+  }, children);
 
   mount(header, el('div', { class: 'header-inner' }, [
     el('div', { class: 'brand' }, [
@@ -154,6 +209,7 @@ function renderHeader(s) {
       tabButton('today', 'Today', s.view),
       tabButton('upcoming', 'Upcoming', s.view),
       tabButton('standings', 'Standings', s.view),
+      favToggle('tab tab-fav', [tabIcon('favorites'), 'Favorites']), // phones only
     ]),
     el('div', { class: 'header-actions' }, [
       state.installPrompt ? el('button', { class: 'btn ghost', title: 'Install app', onclick: doInstall }, ['⤓ Install']) : null,
@@ -165,11 +221,7 @@ function renderHeader(s) {
         class: 'btn ghost icon-btn', title: 'Refresh now', aria: { label: 'Refresh' },
         onclick: () => { refreshCurrentView({ force: true }); loadTicker({ live: true }); },
       }, ['⟳']),
-      el('button', {
-        class: 'btn ghost toggle' + (s.favoritesOnly ? ' on' : ''),
-        title: 'Show only favorites', aria: { pressed: String(s.favoritesOnly) },
-        onclick: async () => { await updateSettings({ favoritesOnly: !s.favoritesOnly }); render(); },
-      }, [s.favoritesOnly ? '★ Favorites' : '☆ Favorites']),
+      favToggle('btn ghost toggle header-fav', [s.favoritesOnly ? '★ Favorites' : '☆ Favorites']),
       el('button', { class: 'btn ghost icon-btn', title: 'Toggle theme', aria: { label: 'Toggle light/dark' }, onclick: toggleTheme },
         [s.theme === 'dark' ? '☀' : '☾']),
       el('button', { class: 'btn ghost icon-btn', title: 'Settings', aria: { label: 'Settings' }, onclick: openSettings }, ['⚙']),
@@ -183,12 +235,13 @@ function tabButton(id, label, active) {
     aria: { selected: String(active === id) },
     onclick: async () => {
       clearDetail(); // leaving any team/player/game page
+      window.scrollTo(0, 0); // tabs stay on screen, so you may be far down the last one
       if (getSettings().view === id) { render(); return; }
       await updateSettings({ view: id });
       render();
       loadTab(id);
     },
-  }, [label]);
+  }, [tabIcon(id), label]);
 }
 
 // First load of a tab (cached data shows instantly; a fresh copy follows).
@@ -300,7 +353,7 @@ async function boot() {
   const prewarm = () => {
     buildTeamIndex().catch(() => {});
     fetchOffSeason([...LEAGUES, F1_OPTION])
-      .then((ids) => { state.offSeason = ids; if (getSettings().view === 'standings') render(); })
+      .then((ids) => { state.offSeason = ids; renderFor('standings'); })
       .catch(() => {});
   };
   if ('requestIdleCallback' in window) requestIdleCallback(prewarm, { timeout: 5000 });

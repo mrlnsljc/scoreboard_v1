@@ -8,6 +8,7 @@ import { skeletonView } from './skeleton.js';
 import { errorState, backBar } from './render.js';
 import { isTickable, tickingClock } from './clock.js';
 import { logoImg } from './logo.js';
+import { canadianSection } from './watch.js';
 
 function teamScoreRow(side, isFinal) {
   const cls = 'gh-team' + (isFinal && side.winner ? ' winner' : '') + (isFinal && !side.winner ? ' loser' : '');
@@ -122,6 +123,8 @@ export function buildGameView({ result, loading, error, onBack, onSelectPlayer, 
     el('div', { class: 'gh-status' + (result.isLive ? ' live' : '') }, [result.isLive ? el('span', { class: 'live-dot' }) : null, isTickable(result) ? tickingClock(result) : (result.status || '')]),
     teamScoreRow(result.home, result.isFinal),
   ]));
+
+  wrap.appendChild(canadianSection(result));
 
   const wp = winProbBar(result);
   if (wp) wrap.appendChild(wp);

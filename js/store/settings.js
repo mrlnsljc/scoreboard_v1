@@ -16,6 +16,7 @@ const DEFAULTS = {
   theme: 'dark',          // 'dark' | 'light'
   view: 'today',          // 'today' | 'upcoming'
   favoritesOnly: false,   // global "Favorites only" filter
+  scoreOptions: { sort: 'default', sport: 'all', league: 'all', status: 'all', canadaOnly: false },
   regionCode: APP_CONFIG.defaultRegion, // broadcast/location region (see REGIONS)
   useProxy: APP_CONFIG.useProxy,     // runtime override of the config flag
   proxyBase: APP_CONFIG.proxyBase,   // runtime override of the proxy URL

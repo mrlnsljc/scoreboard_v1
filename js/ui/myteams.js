@@ -8,6 +8,7 @@ import { formatLocalDay, formatLocalTime } from '../util/dates.js';
 import { emptyState, formPills } from './render.js';
 import { downloadTeamICS } from '../util/ics.js';
 import { logoImg } from './logo.js';
+import { canadianLine } from './watch.js';
 
 function gameLine(label, game, teamId, onSelectGame) {
   if (!game) return el('div', { class: 'mt-line muted' }, [el('span', { class: 'mt-line-label' }, [label]), el('span', {}, ['—'])]);
@@ -70,6 +71,7 @@ export function buildMyTeamsView({ cards, hasFavorites, onSelectTeam, onSelectGa
       formPills(sched, t.id),
       gameLine('Last', c.result.lastGame, t.id, onSelectGame),
       gameLine('Next', c.result.nextGame, t.id, onSelectGame),
+      canadianLine(c.result.nextGame),
     ]));
   }
   wrap.appendChild(grid);

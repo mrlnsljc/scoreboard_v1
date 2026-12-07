@@ -5,6 +5,7 @@
 
 import { APP_CONFIG, REGIONS, getLeague, leaguesByGroup } from '../config.js';
 import { clearResponseCache } from '../data/http.js';
+import { clearCanadianListingCache } from '../data/canadian-listings.js';
 import { signInGoogle, signOutUser, isConfigured as authConfigured } from '../auth/firebase.js';
 import { getSettings, updateSettings } from '../store/settings.js';
 import { isLeagueFollowed, toggleLeague, favoriteTeamList, setTeamFavorite } from '../store/favorites.js';
@@ -22,6 +23,7 @@ async function doSignOut() { try { await signOutUser(); } catch (e) { console.wa
 // active tab from the network.
 function reloadEverything() {
   clearResponseCache();
+  clearCanadianListingCache();
   render();
   refreshCurrentView({ showSkeleton: true, force: true });
 }
@@ -112,7 +114,7 @@ export function openSettings() {
   });
   const regionBlock = el('div', { class: 'setting-group' }, [
     el('h3', {}, ['Region · language']),
-    el('p', { class: 'muted small' }, ['Sets team-name spelling/language. Note: ESPN’s free data only includes US TV listings, so the “on TV” line always shows the US national broadcast (there’s no free source for Canadian/other listings).']),
+    el('p', { class: 'muted small' }, ['Sets team-name spelling/language. US TV listings from ESPN are labelled separately. Watch in Canada uses free game-specific listings from TVEvents.org and the community NHL on Canadian TV schedule. Coverage varies; source details and regional restrictions appear with each listing. Canadian viewing info is shown regardless of this language setting.']),
     el('label', { class: 'field' }, [el('span', { class: 'small muted' }, ['Location']), regionSelect]),
   ]);
 

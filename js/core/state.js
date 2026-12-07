@@ -20,6 +20,7 @@ export const state = {
   today: new Map(),
   upcoming: new Map(),
   loadingView: null,     // which view is mid initial-load
+  scoreMenuOpen: false,
   refreshTimer: null,    // live auto-refresh handle
   installPrompt: null,   // captured beforeinstallprompt event
   viewDate: new Date(),  // the day shown on the Today tab (steppable)
@@ -50,3 +51,6 @@ export const state = {
 let renderer = () => {};
 export function setRenderer(fn) { renderer = fn; }
 export function render() { renderer(); }
+// New data for a tab arrived in the background: redraw only if that tab is on
+// screen, and leave whatever the user is operating (filters, pages) alone.
+export function renderFor(view) { renderer(view); }

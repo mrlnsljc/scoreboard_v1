@@ -12,7 +12,7 @@
    Bump CACHE_VERSION to force clients onto new assets.
    ============================================================================= */
 
-const CACHE_VERSION = 'v17';
+const CACHE_VERSION = 'v20';
 const SHELL_CACHE = `sb-shell-${CACHE_VERSION}`;
 const API_CACHE = `sb-api-${CACHE_VERSION}`;
 const IMG_CACHE = `sb-img-${CACHE_VERSION}`;
@@ -40,6 +40,7 @@ const SHELL_ASSETS = [
   './js/util/dom.js',
   './js/util/dates.js',
   './js/data/http.js',
+  './js/data/canadian-listings.js',
   './js/data/espn.js',
   './js/data/teams.js',
   './js/data/golf.js',
@@ -63,6 +64,8 @@ const SHELL_ASSETS = [
   './js/ui/skeleton.js',
   './js/ui/render.js',
   './js/ui/views.js',
+  './js/ui/score-controls.js',
+  './js/util/score-options.js',
   './js/ui/search.js',
   './js/ui/leaguePicker.js',
   './js/ui/golf.js',
@@ -73,6 +76,7 @@ const SHELL_ASSETS = [
   './js/ui/team.js',
   './js/ui/player.js',
   './js/ui/game.js',
+  './js/ui/watch.js',
   './js/ui/myteams.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -105,6 +109,13 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+
+  // Listings own their cache and age metadata; never disguise cached schedules
+  // as a fresh network response (including when a listing provider is offline).
+  if (url.hostname === 'tvevents.org' || (url.hostname === 'raw.githubusercontent.com' && url.pathname.startsWith('/kkuepper/nhl-calendar/'))) {
+    event.respondWith(fetch(req));
+    return;
+  }
 
   // ---- navigations: serve the app shell ----
   if (req.mode === 'navigate') {

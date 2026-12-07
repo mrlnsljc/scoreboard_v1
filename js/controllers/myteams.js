@@ -6,9 +6,10 @@
 import { getLeague } from '../config.js';
 import { fetchScoreboard } from '../data/espn.js';
 import { fetchTeamDetail } from '../data/team.js';
-import { getSettings } from '../store/settings.js';
+import { loadCanadianListings } from '../data/canadian-listings.js';
 import { favoriteTeamList } from '../store/favorites.js';
-import { state, render } from '../core/state.js';
+import { refreshWatch } from '../ui/watch.js';
+import { state, renderFor } from '../core/state.js';
 
 // Loads cards for new favorites and drops removed ones. `reload` also refreshes
 // the existing cards in place (each keeps showing until its new data arrives);
@@ -25,7 +26,7 @@ export function loadMyTeams({ reload = false, force = false } = {}) {
       loadOneMyTeam(f, { force });
     }
   }
-  if (getSettings().view === 'myteams') render();
+  renderFor('myteams');
 }
 
 async function loadOneMyTeam(fav, { force = false } = {}) {
@@ -47,10 +48,11 @@ async function loadOneMyTeam(fav, { force = false } = {}) {
     const lastGame = finals[finals.length - 1] || null;
     const nextGame = schedule.find((g) => g.isLive || (!g.isFinal && Number.isFinite(g.startMs) && g.startMs >= now - 3 * 3600 * 1000)) || null;
     state.myteams.byKey.set(fav.favKey, { result: { team, lastGame, nextGame, recentForm: finals.slice(-5), schedule }, loading: false });
+    if (nextGame) loadCanadianListings([nextGame], refreshWatch, { force });
   } catch {
     state.myteams.byKey.set(fav.favKey, { error: true, loading: false });
   }
-  if (getSettings().view === 'myteams') render();
+  renderFor('myteams');
 }
 
 // Card data in favorites order (a not-yet-loaded favorite shows as loading).

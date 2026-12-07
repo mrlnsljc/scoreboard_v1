@@ -135,9 +135,8 @@ export function normalizeEvent(ev, league) {
   const home = normalizeSide(homeC, league);
   const away = normalizeSide(awayC, league);
 
-  // Broadcast networks for the selected region. The shape varies, so we gather
-  // unique names from every available field (broadcasts[].names/shortName +
-  // geoBroadcasts[].media.shortName), which is what the `region` param localizes.
+  // ESPN's region=us broadcast fields. These remain separate from the
+  // independently sourced Canadian listings and are labelled US TV in the UI.
   const nets = new Set();
   for (const b of comp.broadcasts || []) {
     (b.names || []).forEach((n) => n && nets.add(n));

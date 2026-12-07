@@ -6,13 +6,15 @@
 import { APP_CONFIG, getLeague } from '../config.js';
 import { fetchScoreboard } from '../data/espn.js';
 import { enrichMissingLogos } from '../data/logos.js';
+import { loadCanadianListings } from '../data/canadian-listings.js';
 import { getSettings } from '../store/settings.js';
 import { followedLeagueIds, favoriteTeamList, isLeagueFollowed, isTeamFavorite } from '../store/favorites.js';
 import { el } from '../util/dom.js';
 import {
   yyyymmdd, yyyymmddRange, addDays, isSameLocalDay, relativeDayLabel, formatLocalDay, localDayKey, parseLocalDate,
 } from '../util/dates.js';
-import { state, render } from '../core/state.js';
+import { refreshWatch } from '../ui/watch.js';
+import { state, render, renderFor } from '../core/state.js';
 
 export const isViewingToday = () => isSameLocalDay(state.viewDate, new Date());
 
@@ -45,6 +47,12 @@ function fetchUpcomingLeague(league, { force = false } = {}) {
   return fetchScoreboard(league, yyyymmddRange(start, addDays(start, APP_CONFIG.upcomingDays)), { force });
 }
 
+// Listings only change which games show when that filter is on.
+function onListings() {
+  const s = getSettings();
+  if (s.scoreOptions?.canadaOnly) renderFor(s.view); else refreshWatch();
+}
+
 // Load an entire view (parallel across leagues).
 export async function loadView(view, { showSkeleton = true, force = false } = {}) {
   const leagues = fetchLeagueSet();
@@ -71,10 +79,12 @@ export async function loadView(view, { showSkeleton = true, force = false } = {}
   });
   if (view === 'today') state.today = next; else state.upcoming = next;
   state.loadingView = null;
-  render();
+  renderFor(view);
 
   // Opportunistically fill any missing logos from TheSportsDB, then re-render.
-  enrichMissingLogos(flatten(next)).then((changed) => { if (changed) render(); });
+  enrichMissingLogos(flatten(next)).then((changed) => { if (changed) renderFor(view); });
+  // Viewing info loads separately, so a slow listing provider never holds up scores.
+  loadCanadianListings(flatten(next), onListings, { force });
 
   scheduleLiveRefresh();
 }
@@ -133,7 +143,8 @@ function scheduleLiveRefresh() {
       if (res.status !== 'fulfilled') return;
       state.today.set(leagues[i].id, { games: res.value.games, stale: res.value.stale, error: res.value.error, fetchedAt: res.value.fetchedAt });
     });
-    render();
+    renderFor('today');
+    loadCanadianListings(flatten(state.today), onListings);
     scheduleLiveRefresh(); // re-arm based on the new live set
   }, APP_CONFIG.liveRefreshMs);
 }

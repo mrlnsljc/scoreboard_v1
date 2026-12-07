@@ -102,6 +102,7 @@ body {
 }
 .tab.active { background: var(--accent); color: var(--accent-ink); }
 .tab:not(.active):hover { color: var(--text); }
+.tab-icon, .tab-fav { display: none; } /* phone tab bar only, see responsive */
 
 .header-actions { margin-left: auto; display: flex; align-items: center; gap: 6px; }
 
@@ -502,7 +503,27 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent);
   .header-inner { padding: 9px 12px; gap: 9px; }
   .brand-name { display: none; }
   .header-actions { gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
-  .tabs { order: 3; width: 100%; justify-content: center; }
+  .header-fav { display: none; }
+  /* Tabs become a bar fixed to the bottom of the screen. The header can't keep
+     its blur here: backdrop-filter would pin the bar to the header instead. */
+  .app-header { background: var(--bg); backdrop-filter: none; }
+  .tabs {
+    position: fixed; left: 0; right: 0; bottom: 0; gap: 0;
+    background: var(--bg-elev); border: 0; border-top: 1px solid var(--border-strong); border-radius: 0;
+    padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px));
+  }
+  .tab {
+    flex: 1 1 0; min-width: 0; min-height: 52px; padding: 4px 0; border-radius: 10px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    font-size: 11px; line-height: 1.2; white-space: nowrap;
+    touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  }
+  .tab.active { background: none; color: var(--accent); }
+  .tab-fav.on { color: var(--warn); }
+  .tab-fav.on svg { fill: currentColor; }
+  .tab-icon { display: block; height: 24px; }
+  .tab-icon svg { display: block; width: 24px; height: 24px; }
+  .app-footer { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
   .content { padding: 12px; }
   .card-grid { grid-template-columns: 1fr; }
 }
@@ -724,3 +745,30 @@ html[data-theme="dark"] .date-input::-webkit-calendar-picker-indicator { filter:
 
 /* ---- live soccer clock (ticks between refreshes) -------------------------- */
 .tick-clock { font-variant-numeric: tabular-nums; }
+
+/* ---- Canadian viewing listings ------------------------------------------ */
+.watch-line { margin-top: 4px; font-size: 12px; line-height: 1.5; color: var(--text); }
+.watch-ca { padding: 16px; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); font-size: 12px; }
+.watch-heading { font-weight: 750; margin-bottom: 8px; }
+.watch-channels { display: flex; flex-wrap: wrap; gap: 6px; }
+.watch-channel { display: inline-flex; flex-direction: column; gap: 2px; padding: 5px 8px; border: 1px solid var(--border-strong); border-radius: 7px; background: var(--bg-elev); }
+.watch-channel small { color: var(--muted); font-size: 10px; }
+.watch-info { margin: 10px 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.watch-info a { color: var(--sched); text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---- Today / Upcoming sort and filter menu ------------------------------- */
+.score-controls { margin: 0 0 18px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-elev); }
+.score-controls > summary { cursor: pointer; padding: 12px 14px; font-size: 13px; font-weight: 650; }
+.score-count { float: right; color: var(--muted); font-size: 12px; font-weight: 400; }
+.score-panel { padding: 0 14px 12px; border-top: 1px solid var(--border); }
+.score-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; padding-top: 12px; }
+.score-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; color: var(--muted); font-size: 12px; }
+.score-field select { width: 100%; min-width: 0; padding: 9px; border: 1px solid var(--border-strong); border-radius: 7px; background: var(--card); color: var(--text); font: inherit; }
+.score-toggles { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; margin-top: 12px; }
+.score-check { display: flex; align-items: center; gap: 8px; font-size: 12px; cursor: pointer; }
+.score-check input { accent-color: var(--accent); width: 16px; height: 16px; }
+.score-panel p { margin-bottom: 0; line-height: 1.5; }
+.score-controls :focus-visible { outline: 2px solid var(--sched); outline-offset: 3px; }
+.score-no-matches { text-align: center; }
+.score-no-matches .empty { padding-bottom: 16px; }
+@media (max-width: 650px) { .score-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

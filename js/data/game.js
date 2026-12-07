@@ -92,6 +92,8 @@ export async function fetchGameSummary(league, gameId, { force = false } = {}) {
 
   return {
     league, gameId, home, away,
+    id: gameId, leagueId: league.id, dateUTC: hc.date || d.header?.date || '',
+    startMs: Date.parse(hc.date || d.header?.date || ''),
     status: type.shortDetail || type.detail || '',
     state: type.state || 'pre', isLive: type.state === 'in', isFinal: type.state === 'post',
     // for the ticking soccer clock (see ui/clock.js)

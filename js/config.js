@@ -37,7 +37,7 @@ export const FIREBASE_CONFIG = {
 
 export const APP_CONFIG = {
   appName: 'Scoreboard',
-  version: '2.0.1', // shown in Settings → Data; bump alongside sw.js CACHE_VERSION
+  version: '2.2.1', // shown in Settings → Data; bump alongside sw.js CACHE_VERSION
 
   // ---- CORS / proxy -------------------------------------------------------
   // ESPN's site.api currently returns `Access-Control-Allow-Origin: *`, so
@@ -67,8 +67,8 @@ export const APP_CONFIG = {
   // first load. After first run we never re-seed (the user is in control).
   defaultFollowedLeagues: ['nhl', 'uefa.nations'],
 
-  // Default region code (see REGIONS). Controls the `region`+`lang` params sent
-  // to ESPN, which localize broadcast listings + team names where ESPN has data.
+  // Default region/language for team names. Canadian viewing listings are
+  // enriched independently; ESPN's US TV fields are labelled separately.
   defaultRegion: 'us',
 
   // How many days back the day-stepper / past-results browsing allows.
@@ -76,13 +76,8 @@ export const APP_CONFIG = {
 };
 
 // -----------------------------------------------------------------------------
-// REGIONS — the "location" picker for broadcast localization.
-//
-// ESPN accepts `region` + `lang` on its endpoints. They localize the broadcast
-// listings (and some team-name spellings) WHERE ESPN HAS THAT DATA. Coverage is
-// most complete for the US; other regions vary, and ESPN also geolocates by the
-// caller's IP, so a user calling direct from their own country often gets their
-// local networks automatically. Pick the closest match.
+// REGIONS — language/team-name localization. ESPN requests use region=us for
+// predictable score coverage; selecting Canada does not make its TV fields Canadian.
 // -----------------------------------------------------------------------------
 export const REGIONS = [
   { code: 'us',    label: 'United States',     region: 'us', lang: 'en' },

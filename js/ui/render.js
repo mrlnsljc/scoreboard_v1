@@ -8,6 +8,7 @@ import { formatLocalTime } from '../util/dates.js';
 import { isTeamFavorite } from '../store/favorites.js';
 import { isTickable, tickingClock } from './clock.js';
 import { logoImg } from './logo.js';
+import { canadianLine } from './watch.js';
 
 // ---- favorite star ----------------------------------------------------------
 function favStar(side, onToggleTeam) {
@@ -101,10 +102,11 @@ export function gameCard(game, { onToggleTeam, onOpenGame, showLeague = false, p
     teamRow(game.away, game, onToggleTeam),
     teamRow(game.home, game, onToggleTeam),
     (game.broadcast || game.venue) ? el('div', { class: 'card-foot' }, [
-      game.broadcast ? el('span', { class: 'foot-item' }, [game.broadcast]) : null,
+      game.broadcast ? el('span', { class: 'foot-item' }, [`${game.source === 'tsdb' ? 'TV' : 'US TV'}: ${game.broadcast}`]) : null,
       (game.broadcast && game.venue) ? el('span', { class: 'foot-sep' }, ['·']) : null,
       game.venue ? el('span', { class: 'foot-item muted' }, [game.venue]) : null,
     ]) : null,
+    canadianLine(game),
   ]);
   return card;
 }

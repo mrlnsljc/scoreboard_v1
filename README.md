@@ -19,17 +19,38 @@ state when there's no connection.
 
 | | |
 |---|---|
-| **Today / any day** | All of a day's games for your followed leagues. A date stepper (‹ › / “Jump to today”) browses **previous days to see finished games & scores**, or future days. Live scores auto-refresh ~every 30s **only while a game is live and you're on today** (no polling otherwise). Status: scheduled / in-progress / final. Start times in your local timezone. |
+| **Today / any day** | All of a day's games for your followed leagues. A date stepper (‹ › / “Jump to today”) browses **previous days to see finished games & scores**, or future days. Live scores auto-refresh ~every 10s **only while a game is live and you're on today** (no polling otherwise). Status: scheduled / in-progress / final. Start times in your local timezone. |
 | **Upcoming** | Schedule for the next several days, grouped by day. |
+| **Sort & filter** | Today and Upcoming share remembered sport, league, status, favorite-team and Canadian-listing filters. Sort by time, live games, league or favorites; Recommended retains the original layout. Upcoming stays grouped by day (latest-first reverses days too). Reset restores all games. |
 | **Search** | A 🔍 command-palette to find and favorite **any team or league directly** — no scrolling the schedule hoping it shows up. Type “Croatia”, “Celtics”, “Real Madrid”… and star it. |
 | **Favorites** | Favorite whole **leagues** and individual **teams**. Favorited teams' games are pinned to a highlighted "Following" section (or the top of each day) and highlighted. A **Favorites-only** toggle filters everything down to just what you follow. |
-| **Region** | A location setting (US, Canada, UK, …) that localizes broadcast listings + team-name spelling via ESPN's `region`/`lang` params. |
+| **Watch in Canada** | Canadian channels on score cards, My Teams and game pages (NHL national/regional labels included). Cards show nothing when no channel is listed; the game page credits the source. |
+| **Region** | A language/team-name setting. Canadian viewing information is independent of this setting; ESPN TV fields are labelled US TV. |
 | **Multi-sport** | NHL, NBA, NFL, MLB, and soccer (club + international) from day one. |
 | **Offline-tolerant** | App shell + last-fetched scores + team logos are cached at two layers (service worker + `localStorage`). Offline shows the last data with a "Showing cached data" banner — never a blank screen. |
 | **Theming** | Dark by default, light toggle. Responsive from phone width to a wide desktop window. |
 | **States** | Loading skeletons, empty states ("No games today"), and explicit error states ("ESPN endpoint unreachable"). |
 
 ---
+
+## Canadian viewing listings
+
+No subscription, API key, proxy deployment or backend is needed for this personal-use feature. Scores still come from the existing providers; viewing data loads independently.
+
+- **NHL:** [NHL on Canadian TV](https://github.com/kkuepper/nhl-calendar) publishes a Canadian-only schedule derived from the NHL API. This is a community-maintained source, not an official NHL service or availability guarantee. The app reads its public schedule data, credits it in the UI and retains national/home/away regional labels. No source code from that project is copied.
+- **Other configured leagues:** [TVEvents.org API](https://tvevents.org/sports-api.php), whose documented free use covers personal projects. It requires attribution, caching and no more than one request per five seconds. Requests are queued at least 5.1 seconds apart, deduplicated by competition/Eastern date, and cached for six hours (30 minutes within six hours of the game). Web Locks coordinate tabs on the same origin; a saved timestamp preserves pacing across reloads. Older browsers without Web Locks only serialize within each tab. Separate devices do not share a rate limiter. Review the provider's terms before any commercial use.
+- Only explicitly Canada-tagged TVEvents entries qualify. TSN Malta, US feeds, and untagged global services do not. Channel names retain their distinction: TSN 3 does not imply TSN+, and Sportsnet does not imply a Sportsnet+ tier.
+- Matches require the competition, a start time within 20 minutes, and at least one exactly matching team (NHL: both). Ambiguous fixtures stay unmatched. NBA is off because the source lists no Canadian channels for it. TVEvents supports dates from 30 days ago to 14 days ahead; availability varies by competition. NHL uses the source's published season.
+- The source and its update time are shown on the game page. Failed refreshes retain cached data with a warning; old source snapshots also show a warning. A seven-day-old local cache is discarded on reload. “Recheck” respects a one-minute cooldown. “Clear cached data” clears listings too.
+- Listings do **not** determine subscription entitlement or geographic eligibility. NHL regional labels identify the team's feed; users must check blackouts and their package. Missing listings do not mean there is no Canadian broadcast. The Canadian sports-guide link is a lookup fallback, not a claim that a particular provider carries the game.
+
+The listing modules are `js/data/canadian-listings.js` and `js/ui/watch.js`. The service worker deliberately leaves their remote responses to the listing cache so offline data cannot acquire a false fresh timestamp.
+
+Run the focused regression checks with Node (no dependencies):
+
+```bash
+node --experimental-vm-modules --test tests/*.test.cjs
+```
 
 ## Run it locally
 
@@ -278,7 +299,7 @@ Then set the app's proxy base URL to `http://localhost:8787`.
 ## Behavior notes
 
 - **Live refresh:** after each Today render the app checks for live games; if any
-  are live it refetches **only the leagues with a live game** every ~30s, and stops
+  are live it refetches **only the leagues with a live game** every ~10s, and stops
   entirely when nothing is live (or when you've stepped to another day). It also
   refreshes on tab refocus and when connectivity returns.
 - **Browsing other days:** the date stepper on the Today view fetches that day's

@@ -10,6 +10,8 @@ import { fetchTeamDetail } from '../data/team.js';
 import { fetchTeamAdvancedStats } from '../data/teamstats.js';
 import { fetchPlayerDetail } from '../data/player.js';
 import { fetchGameSummary } from '../data/game.js';
+import { loadCanadianListings } from '../data/canadian-listings.js';
+import { refreshWatch } from '../ui/watch.js';
 import { addMonths } from '../util/dates.js';
 import { state, render, blankDetail } from '../core/state.js';
 
@@ -65,8 +67,9 @@ export function openGame(game) {
   const league = getLeague(game.leagueId);
   if (!league || league.source === 'tsdb' || game.source === 'tsdb') return; // no ESPN game page
   pushDetail({ ...blankDetail(), type: 'game', league, gameId: game.id, loading: true });
+  loadCanadianListings([game], refreshWatch);
   fetchGameSummary(league, game.id)
-    .then((r) => { if (isCurrent('game', 'gameId', game.id)) { state.detail.result = r; state.detail.loading = false; render(); scheduleGameRefresh(); } })
+    .then((r) => { if (isCurrent('game', 'gameId', game.id)) { state.detail.result = r; state.detail.loading = false; render(); loadCanadianListings([r], refreshWatch); scheduleGameRefresh(); } })
     .catch((e) => { if (isCurrent('game', 'gameId', game.id)) { state.detail.error = e; state.detail.loading = false; render(); } });
 }
 
